@@ -64,8 +64,13 @@ services:
     ports:
       - "${DBL_HTTP_PORT:-80}:80"
       - "${DBL_HTTPS_PORT:-443}:443"
+    environment:
+      DBL_HTTPS_PORT: ${DBL_HTTPS_PORT:-443}
+      # Шаблони підставляють лише DBL_*, щоб випадково не зачепити інші змінні.
+      NGINX_ENVSUBST_FILTER: "^DBL_"
     volumes:
       - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro,Z
+      - ./deploy/nginx/templates:/etc/nginx/templates:ro,Z
       - ./deploy/nginx/certs:/etc/nginx/certs:ro,Z
     depends_on:
       app:
