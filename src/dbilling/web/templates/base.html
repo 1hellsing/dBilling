@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}dBilling{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+  {# Лише шлях, без схеми й хоста: не залежить від того, як nginx передав Host/протокол. #}
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path }}?v={{ app_version }}">
 </head>
 <body>
   <header class="topbar">

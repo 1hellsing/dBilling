@@ -43,6 +43,14 @@ def test_index_renders_status(settings: Settings) -> None:
     assert "01.12.2026 12:00:00" in response.text
 
 
+def test_stylesheet_link_is_root_relative(settings: Settings) -> None:
+    # За nginx абсолютне http://-посилання блокується як mixed content на HTTPS-сторінці.
+    client = _client(settings, StubProbe())
+    html = client.get("/", headers={"Host": "dbilling.example:8443"}).text
+    assert 'href="/static/css/app.css?v=' in html
+    assert "http://" not in html
+
+
 def test_static_css_served(settings: Settings) -> None:
     response = _client(settings, StubProbe()).get("/static/css/app.css")
     assert response.status_code == 200
