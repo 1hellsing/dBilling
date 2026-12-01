@@ -87,7 +87,7 @@ sudo firewall-cmd --reload
 Локальний обліковий запис на випадок недоступності AD. Вимкнений, поки не задано хеш:
 
 ```sh
-docker compose run --rm --no-deps app dbilling hash-password
+docker compose run --rm --no-deps --build app dbilling hash-password
 ```
 
 Вставте результат у `DBL_LOCAL_ADMIN_PASSWORD_HASH` у `.env` і виконайте `docker compose up -d`. Кожен його вхід потрапляє в журнал. Щоб вимкнути — очистіть хеш.
