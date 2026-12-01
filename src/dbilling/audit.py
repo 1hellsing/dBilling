@@ -5,10 +5,10 @@
 """
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import event
+from sqlalchemy import delete, event
 from sqlalchemy.orm import Session
 
 from dbilling.models import AuditEvent
@@ -78,6 +78,30 @@ def _log_fields(ev: AuditEvent) -> dict[str, Any]:
     if ev.details:
         fields["details"] = ev.details
     return {k: v for k, v in fields.items() if v is not None}
+
+
+def purge_older_than(db: Session, retention_days: int, now: datetime | None = None) -> int:
+    """Видаляє події, старші за retention_days (0 — нічого не видаляти)."""
+    if retention_days <= 0:
+        return 0
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(days=retention_days)
+    result = db.execute(delete(AuditEvent).where(AuditEvent.ts < cutoff))
+    deleted = int(getattr(result, "rowcount", 0) or 0)
+    if deleted:
+        record(
+            db,
+            actor=ACTOR_SYSTEM,
+            action="audit.purged",
+            details={
+                "deleted": deleted,
+                "older_than": cutoff.isoformat(),
+                "retention_days": retention_days,
+            },
+            now=now,
+        )
+    db.commit()
+    return deleted
 
 
 @event.listens_for(Session, "after_commit")

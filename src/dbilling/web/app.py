@@ -1,4 +1,6 @@
-from collections.abc import Awaitable, Callable
+import threading
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
@@ -14,8 +16,9 @@ from dbilling.auth.service import build_directory
 from dbilling.config import Settings, get_settings
 from dbilling.db import make_engine, make_session_factory
 from dbilling.health import DbHealthProbe, HealthProbe
+from dbilling.logship.pipeline import ExternalLogging, start_refresher
 from dbilling.web.deps import AdminRequired, CsrfFailed, LoginRequired
-from dbilling.web.routes import auth, settings, status
+from dbilling.web.routes import audit, auth, settings, settings_logging, status
 from dbilling.web.templating import configure_templates, render
 
 _WEB_DIR = Path(__file__).parent
@@ -40,25 +43,46 @@ def create_app(
     session_factory: sessionmaker[Session] | None = None,
     health_probe: HealthProbe | None = None,
     directory: Directory | None = None,
+    log_shipper: ExternalLogging | None = None,
 ) -> FastAPI:
     cfg = settings_ or get_settings()
-    if session_factory is None:
-        session_factory = make_session_factory(make_engine(cfg.database_url))
+    factory = session_factory or make_session_factory(make_engine(cfg.database_url))
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # Налаштування логування перечитуються з БД у фоні (їх може змінити інший процес).
+        stop = threading.Event()
+        if log_shipper is not None:
+            start_refresher(log_shipper, factory, stop)
+        try:
+            yield
+        finally:
+            stop.set()
+            if log_shipper is not None:
+                log_shipper.shutdown()
 
     # Лише веб-інтерфейс: автодокументація API не потрібна і не публікується.
     app = FastAPI(
-        title="dBilling", version=__version__, docs_url=None, redoc_url=None, openapi_url=None
+        title="dBilling",
+        version=__version__,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
     )
     app.state.settings = cfg
-    app.state.session_factory = session_factory
-    app.state.health_probe = health_probe or DbHealthProbe(session_factory)
+    app.state.session_factory = factory
+    app.state.health_probe = health_probe or DbHealthProbe(factory)
     app.state.directory = directory or build_directory(cfg)
+    app.state.log_shipper = log_shipper
     configure_templates(cfg.timezone)
 
     app.mount("/static", StaticFiles(directory=_WEB_DIR / "static"), name="static")
     app.include_router(status.router)
     app.include_router(auth.router)
+    app.include_router(audit.router)
     app.include_router(settings.router)
+    app.include_router(settings_logging.router)
 
     @app.middleware("http")
     async def security(

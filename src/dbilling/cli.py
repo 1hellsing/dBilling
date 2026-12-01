@@ -138,10 +138,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "web":
         import uvicorn
 
+        from dbilling.logship.pipeline import ExternalLogging
         from dbilling.web.app import create_app
 
+        shipper = ExternalLogging("web")
+        shipper.install()
         uvicorn.run(
-            create_app(settings),
+            create_app(settings, log_shipper=shipper),
             host=args.host,
             port=args.port,
             log_config=None,
@@ -153,9 +156,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     if args.command == "worker":
+        from dbilling.logship.pipeline import ExternalLogging
         from dbilling.worker.main import run_worker
 
-        run_worker(settings)
+        shipper = ExternalLogging("worker")
+        shipper.install()
+        run_worker(settings, shipper)
         return 0
     if args.command == "migrate":
         from dbilling.migrate import upgrade

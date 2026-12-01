@@ -153,6 +153,49 @@ table.grid td.actions { text-align: right; white-space: nowrap; }
 table.grid td.empty { color: var(--muted); text-align: center; padding: 20px; }
 table.grid .muted { margin-left: 0; }
 
+.nowrap { white-space: nowrap; }
+.hint { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.buttons { display: flex; gap: 8px; align-items: flex-end; }
+.form .buttons .btn-primary { margin-top: 0; }
+.form input[type="number"], .form input[type="date"] {
+  width: 100%; padding: 8px 10px; font: inherit;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);
+}
+
+/* --- журнал --- */
+.filters {
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 14px; margin-bottom: 12px;
+}
+.filters label { margin-top: 0; }
+.filters .field { min-width: 150px; }
+.filters .field.grow { flex: 1; min-width: 240px; }
+table.audit tr.detail-row td { padding-top: 0; border-bottom: 1px solid var(--border); }
+table.audit tbody tr:has(+ tr.detail-row) td { border-bottom: none; }
+table.audit details summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+table.audit details[open] { padding-bottom: 8px; }
+table.audit h4 { font-size: 13px; margin: 12px 0 4px; }
+table.audit pre, table.diff pre {
+  margin: 0; white-space: pre-wrap; word-break: break-word;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px;
+}
+table.diff { border-collapse: collapse; margin-top: 8px; width: 100%; }
+table.diff th, table.diff td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; vertical-align: top; }
+table.diff th { font-size: 12px; color: var(--muted); }
+table.diff tr.changed td { background: var(--warn-bg); }
+.pager { display: flex; gap: 12px; align-items: center; justify-content: center; margin: 16px 0; }
+
+/* --- налаштування --- */
+.settings-form fieldset {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 6px 16px 16px; margin: 0 0 14px;
+}
+.settings-form legend { font-weight: 600; padding: 0 6px; }
+.settings-form label.check {
+  display: inline-flex; gap: 6px; align-items: center; margin: 0; font-size: 15px;
+}
+
 .footer {
   padding: 12px 24px;
   color: var(--muted);

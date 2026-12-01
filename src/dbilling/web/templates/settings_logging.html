@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Журнал і логування — dBilling{% endblock %}
+{% block content %}
+<h1>Журнал і логування</h1>
+<p class="muted-block">
+  Події журналу (входи, зміни, дії з хостами) відправляються на всі увімкнені сервери завжди.
+  Технічні логи застосунку — лише від вибраного рівня. Недоступність Graylog не впливає на роботу
+  dBilling: повідомлення, які не вдалося відправити, відкидаються, а в журналі в БД вони лишаються.
+  Зміни застосовуються без перезапуску: у веб-інтерфейсі одразу, у фоновому процесі — протягом 15 секунд.
+</p>
+
+{% if saved %}<div class="alert info">Налаштування збережено.</div>{% endif %}
+{% for e in errors %}<div class="alert error" role="alert">{{ e }}</div>{% endfor %}
+{% if tests is not none %}
+  {% for t in tests %}
+    <div class="alert {{ 'info' if t.ok else 'error' }}">{{ t.target }}: {{ t.message }}</div>
+  {% else %}
+    <div class="alert error">Жоден сервер не увімкнено — немає куди відправляти.</div>
+  {% endfor %}
+{% endif %}
+
+<form method="post" action="/settings/logging" class="form settings-form">
+  <input type="hidden" name="csrf_token" value="{{ user.csrf_token }}">
+
+  <fieldset>
+    <legend>
+      <label class="check"><input type="checkbox" name="gelf_enabled" {% if v.gelf_enabled %}checked{% endif %}> GELF</label>
+    </legend>
+    <div class="form-row">
+      <div class="field grow">
+        <label for="gelf_host">Адреса сервера</label>
+        <input id="gelf_host" name="gelf_host" type="text" value="{{ v.gelf_host }}" placeholder="graylog.corp.local" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="gelf_port">Порт</label>
+        <input id="gelf_port" name="gelf_port" type="number" min="1" max="65535" value="{{ v.gelf_port }}">
+      </div>
+      <div class="field">
+        <label for="gelf_protocol">Протокол</label>
+        <select id="gelf_protocol" name="gelf_protocol">
+          {% for p in ["udp", "tcp"] %}<option value="{{ p }}" {% if v.gelf_protocol == p %}selected{% endif %}>{{ p | upper }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>
+      <label class="check"><input type="checkbox" name="syslog_enabled" {% if v.syslog_enabled %}checked{% endif %}> Syslog (RFC 5424)</label>
+    </legend>
+    <div class="form-row">
+      <div class="field grow">
+        <label for="syslog_host">Адреса сервера</label>
+        <input id="syslog_host" name="syslog_host" type="text" value="{{ v.syslog_host }}" placeholder="graylog.corp.local" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="syslog_port">Порт</label>
+        <input id="syslog_port" name="syslog_port" type="number" min="1" max="65535" value="{{ v.syslog_port }}">
+      </div>
+      <div class="field">
+        <label for="syslog_protocol">Протокол</label>
+        <select id="syslog_protocol" name="syslog_protocol">
+          {% for p in ["udp", "tcp"] %}<option value="{{ p }}" {% if v.syslog_protocol == p %}selected{% endif %}>{{ p | upper }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="syslog_facility">Facility</label>
+        <select id="syslog_facility" name="syslog_facility">
+          {% for f in ["local0","local1","local2","local3","local4","local5","local6","local7","user","daemon","auth"] %}
+          <option value="{{ f }}" {% if v.syslog_facility == f %}selected{% endif %}>{{ f }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Загальне</legend>
+    <div class="form-row">
+      <div class="field">
+        <label for="source">Ім'я джерела в Graylog</label>
+        <input id="source" name="source" type="text" value="{{ v.source }}" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="app_log_level">Технічні логи від рівня</label>
+        <select id="app_log_level" name="app_log_level">
+          {% for l in ["DEBUG", "INFO", "WARNING", "ERROR"] %}<option value="{{ l }}" {% if v.app_log_level == l %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="audit_retention_days">Зберігати журнал, днів</label>
+        <input id="audit_retention_days" name="audit_retention_days" type="number" min="0" value="{{ v.audit_retention_days }}">
+        <span class="hint">0 — безстроково</span>
+      </div>
+    </div>
+  </fieldset>
+
+  <div class="buttons">
+    <button type="submit" name="action" value="save" class="btn btn-primary">Зберегти</button>
+    <button type="submit" name="action" value="test" class="btn">Надіслати тестове повідомлення</button>
+  </div>
+</form>
+{% endblock %}

@@ -13,9 +13,11 @@
     {% if user %}
     <nav class="nav">
       <a href="/">Стан</a>
+      <a href="/audit">Журнал</a>
       {% if user.is_admin %}
       <a href="/settings/roles">Ролі AD</a>
       <a href="/settings/sessions">Сесії</a>
+      <a href="/settings/logging">Логування</a>
       {% endif %}
     </nav>
     <div class="usermenu">

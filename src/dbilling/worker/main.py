@@ -1,7 +1,7 @@
 """Фоновий процес.
 
-Етап 1: лише heartbeat. Далі тут з'являться синхронізація з MikroTik,
-заплановані дії та періодичний reconcile.
+Зараз: heartbeat, перечитування налаштувань логування, очищення старого журналу.
+Далі тут з'являться синхронізація з MikroTik і заплановані дії.
 """
 
 import logging
@@ -9,6 +9,7 @@ import os
 import signal
 import socket
 import threading
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from types import FrameType
@@ -16,14 +17,17 @@ from types import FrameType
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
-from dbilling import __version__
+from dbilling import __version__, audit
 from dbilling.config import Settings
 from dbilling.db import make_engine, make_session_factory
+from dbilling.logship.pipeline import ExternalLogging
 from dbilling.models import WorkerHeartbeat
+from dbilling.settings_store import load_logging
 
 log = logging.getLogger(__name__)
 
 WORKER_ID = "main"
+PURGE_INTERVAL_SEC = 3600.0
 
 
 class Worker:
@@ -66,13 +70,45 @@ def write_heartbeat(session_factory: sessionmaker[Session], started_at: datetime
         session.execute(stmt)
 
 
-def run_worker(settings: Settings) -> None:
+class AuditPurger:
+    """Раз на годину видаляє події, старші за налаштований термін зберігання."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+        self._last_run = float("-inf")
+
+    def maybe_run(self, now_monotonic: float | None = None) -> int | None:
+        now_monotonic = time.monotonic() if now_monotonic is None else now_monotonic
+        if now_monotonic - self._last_run < PURGE_INTERVAL_SEC:
+            return None
+        self._last_run = now_monotonic
+        with self._session_factory() as db:
+            cfg, _ = load_logging(db)
+            return audit.purge_older_than(db, cfg.audit_retention_days)
+
+
+def run_steps(steps: list[tuple[str, Callable[[], object]]]) -> None:
+    """Кожен крок незалежний: збій одного не скасовує інших."""
+    for name, step in steps:
+        try:
+            step()
+        except Exception:
+            log.exception("Помилка кроку worker", extra={"ctx": {"step": name}})
+
+
+def run_worker(settings: Settings, shipper: ExternalLogging | None = None) -> None:
     session_factory = make_session_factory(make_engine(settings.database_url))
     started_at = datetime.now(UTC)
-    worker = Worker(
-        tick=lambda: write_heartbeat(session_factory, started_at),
-        interval_sec=settings.worker_heartbeat_sec,
-    )
+    purger = AuditPurger(session_factory)
+
+    steps: list[tuple[str, Callable[[], object]]] = [
+        ("heartbeat", lambda: write_heartbeat(session_factory, started_at)),
+        ("audit_purge", purger.maybe_run),
+    ]
+    if shipper is not None:
+        steps.insert(1, ("logging_refresh", lambda: shipper.refresh(session_factory)))
+
+    worker = Worker(tick=lambda: run_steps(steps), interval_sec=settings.worker_heartbeat_sec)
 
     def _on_signal(signum: int, _frame: FrameType | None) -> None:
         log.info("Отримано сигнал, зупиняюсь", extra={"ctx": {"signal": signum}})
@@ -80,4 +116,8 @@ def run_worker(settings: Settings) -> None:
 
     signal.signal(signal.SIGTERM, _on_signal)
     signal.signal(signal.SIGINT, _on_signal)
-    worker.run()
+    try:
+        worker.run()
+    finally:
+        if shipper is not None:
+            shipper.shutdown()

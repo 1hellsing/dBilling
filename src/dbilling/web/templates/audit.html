@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Журнал — dBilling{% endblock %}
+{% block content %}
+<h1>Журнал подій</h1>
+
+<form method="get" action="/audit" class="form filters">
+  <div class="field grow">
+    <label for="q">Пошук</label>
+    <input id="q" name="q" type="text" value="{{ flt.q }}" placeholder="користувач, IP, об'єкт, помилка…">
+  </div>
+  <div class="field">
+    <label for="actor">Користувач</label>
+    <input id="actor" name="actor" type="text" value="{{ flt.actor }}">
+  </div>
+  <div class="field">
+    <label for="action">Дія</label>
+    <select id="action" name="action">
+      <option value="">усі</option>
+      {% for a in actions %}
+      <option value="{{ a }}" {% if a == flt.action %}selected{% endif %}>{{ action_labels.get(a, a) }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="object_type">Об'єкт</label>
+    <select id="object_type" name="object_type">
+      <option value="">усі</option>
+      {% for t in object_types %}
+      <option value="{{ t }}" {% if t == flt.object_type %}selected{% endif %}>{{ t }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="result">Результат</label>
+    <select id="result" name="result">
+      <option value="">усі</option>
+      <option value="ok" {% if flt.result == "ok" %}selected{% endif %}>успішно</option>
+      <option value="error" {% if flt.result == "error" %}selected{% endif %}>помилка</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="date_from">З дати</label>
+    <input id="date_from" name="date_from" type="date" value="{{ flt.date_from or '' }}">
+  </div>
+  <div class="field">
+    <label for="date_to">По дату</label>
+    <input id="date_to" name="date_to" type="date" value="{{ flt.date_to or '' }}">
+  </div>
+  {% if flt.object_id %}<input type="hidden" name="object_id" value="{{ flt.object_id }}">{% endif %}
+  <div class="field buttons">
+    <button type="submit" class="btn btn-primary">Знайти</button>
+    <a class="btn" href="/audit">Скинути</a>
+  </div>
+</form>
+
+<p class="muted-block">Знайдено: {{ found.total }}</p>
+
+<table class="grid audit">
+  <thead>
+    <tr><th>Час</th><th>Користувач</th><th>Дія</th><th>Об'єкт</th><th>Результат</th></tr>
+  </thead>
+  <tbody>
+  {% for e in found.events %}
+    <tr>
+      <td class="nowrap">{{ e.ts | dt }}</td>
+      <td>
+        {{ e.actor }}
+        <br><span class="muted">{{ role_labels.get(e.actor_role, e.actor_role or "") }}{% if e.actor_ip %} · {{ e.actor_ip }}{% endif %}</span>
+      </td>
+      <td>
+        {{ action_labels.get(e.action, e.action) }}
+        <br><span class="muted mono">{{ e.action }}</span>
+        {% if e.details and e.details.reason %}
+          <br><span class="muted">{{ reason_labels.get(e.details.reason, e.details.reason) }}</span>
+        {% endif %}
+      </td>
+      <td>
+        {% if e.object_type %}
+          <a href="/audit?object_type={{ e.object_type | urlencode }}&amp;object_id={{ (e.object_id or '') | urlencode }}">{{ e.object_type }}{% if e.object_id %} #{{ e.object_id }}{% endif %}</a>
+          {% if e.object_label %}<br><span class="muted">{{ e.object_label }}</span>{% endif %}
+        {% endif %}
+      </td>
+      <td>
+        {% if e.result == "ok" %}<span class="badge ok">успішно</span>
+        {% else %}<span class="badge fail">помилка</span>{% endif %}
+      </td>
+    </tr>
+    {% if e.before or e.after or e.details or e.router_ops or e.error %}
+    <tr class="detail-row">
+      <td colspan="5">
+        <details>
+          <summary>Деталі</summary>
+          {% if e.error %}<div class="alert error">{{ e.error }}</div>{% endif %}
+          {% if e.before or e.after %}
+          <table class="diff">
+            <thead><tr><th>Поле</th><th>Було</th><th>Стало</th></tr></thead>
+            <tbody>
+            {% for row in diff(e.before, e.after) %}
+              <tr class="{{ 'changed' if row.changed else '' }}">
+                <td class="mono">{{ row.key }}</td>
+                <td><pre>{{ pretty(row.old) }}</pre></td>
+                <td><pre>{{ pretty(row.new) }}</pre></td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          {% endif %}
+          {% if e.details %}<h4>Додатково</h4><pre>{{ pretty(e.details) }}</pre>{% endif %}
+          {% if e.router_ops %}<h4>Операції на роутері</h4><pre>{{ pretty(e.router_ops) }}</pre>{% endif %}
+        </details>
+      </td>
+    </tr>
+    {% endif %}
+  {% else %}
+    <tr><td colspan="5" class="empty">Подій не знайдено.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if found.pages > 1 %}
+<nav class="pager">
+  {% if found.page > 1 %}
+    <a class="btn" href="/audit?{{ base_qs }}{{ '&' if base_qs }}page={{ found.page - 1 }}">← Новіші</a>
+  {% endif %}
+  <span class="muted">сторінка {{ found.page }} з {{ found.pages }}</span>
+  {% if found.page < found.pages %}
+    <a class="btn" href="/audit?{{ base_qs }}{{ '&' if base_qs }}page={{ found.page + 1 }}">Старіші →</a>
+  {% endif %}
+</nav>
+{% endif %}
+{% endblock %}
