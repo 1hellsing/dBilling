@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_block, csrf, text, checkbox %}
+{% block title %}{{ "Роутер «%s»" % router.name if router else "Новий роутер" }} — dBilling{% endblock %}
+{% block content %}
+<p><a href="{{ '/routers/%d' % router.id if router else '/routers' }}">← {{ router.name if router else "Роутери" }}</a></p>
+<h1>{{ "Налаштування роутера «%s»" % router.name if router else "Новий роутер" }}</h1>
+{{ errors_block(errors) }}
+
+<form method="post" class="form settings-form">
+  {{ csrf(user) }}
+  <fieldset>
+    <legend>Підключення (REST API RouterOS 7)</legend>
+    <div class="form-row">
+      {{ text("name", "Назва", v.name, "Головний офіс", required=true) }}
+      {{ text("rest_url", "Адреса", v.rest_url, "https://192.168.88.1", "https://адреса[:порт], сервіс www-ssl", required=true, cls="grow") }}
+    </div>
+    <div class="form-row">
+      {{ text("username", "Користувач", v.username, "dbilling", required=true) }}
+      <div class="field">
+        <label for="password">Пароль</label>
+        <input id="password" name="password" type="password" autocomplete="new-password"
+               {% if not router %}required{% endif %}>
+        {% if router %}<span class="hint">порожньо — не змінювати</span>{% endif %}
+      </div>
+    </div>
+    <div class="checks">{{ checkbox("verify_tls", "Перевіряти сертифікат роутера", v.verify_tls) }}</div>
+    <label for="ca_pem">CA-сертифікат (PEM), яким підписано сертифікат роутера</label>
+    <textarea id="ca_pem" name="ca_pem" rows="4" placeholder="-----BEGIN CERTIFICATE-----" spellcheck="false">{{ v.ca_pem or "" }}</textarea>
+    <span class="hint">Порожньо — системні довірені CA. Вимикати перевірку варто лише тимчасово.</span>
+  </fieldset>
+
+  <fieldset>
+    <legend>Керування</legend>
+    <div class="form-row">
+      <div class="field wide">
+        <label for="queue_mode">Режим швидкості</label>
+        <select id="queue_mode" name="queue_mode">
+          {% for code, label in queue_mode_labels.items() %}
+          <option value="{{ code }}" {% if v.queue_mode == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {{ text("allow_list_name", "Address-list доступу", v.allow_list_name, "ALLOW") }}
+      {{ text("internal_list_name", "Список внутрішніх мереж", v.internal_list_name, "internal_networks", "лише читається, сервіс його не змінює") }}
+    </div>
+    <div class="form-row">
+      {{ text("mangle_anchor_comment", "Comment правила-якоря в mangle", v.mangle_anchor_comment, "dbl:anchor",
+              "правила dBilling ставляться одразу після нього") }}
+      {{ text("sync_interval_sec", "Повна перевірка, с", v.sync_interval_sec, "300", type="number") }}
+    </div>
+    <div class="checks">{{ checkbox("enabled", "Роутер увімкнено (синхронізується)", v.enabled) }}</div>
+  </fieldset>
+
+  <div class="buttons">
+    <button type="submit" class="btn btn-primary">Зберегти</button>
+    <a class="btn" href="{{ '/routers/%d' % router.id if router else '/routers' }}">Скасувати</a>
+  </div>
+</form>
+{% endblock %}

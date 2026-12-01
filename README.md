@@ -92,6 +92,27 @@ docker compose run --rm --no-deps --build app dbilling hash-password
 
 Вставте результат у `DBL_LOCAL_ADMIN_PASSWORD_HASH` у `.env` і виконайте `docker compose up -d`. Кожен його вхід потрапляє в журнал. Щоб вимкнути — очистіть хеш.
 
+## Підключення MikroTik
+
+dBilling працює з RouterOS 7 через REST API (HTTPS). На роутері:
+
+```
+# Група з мінімальними правами і окремий користувач для dBilling
+/user group add name=dbilling policy=read,write,api,rest-api
+/user add name=dbilling group=dbilling password=<пароль> address=<IP сервера dBilling>/32
+
+# HTTPS (www-ssl) з сертифікатом, доступ лише з сервера dBilling
+/ip service set www-ssl certificate=<сертифікат> disabled=no address=<IP сервера dBilling>/32
+
+# Правило-якір у mangle: правила dBilling ставитимуться одразу після нього
+/ip firewall mangle add chain=prerouting action=passthrough comment=dbl:anchor
+```
+
+Далі в інтерфейсі: «Роутери» → «Додати роутер» → «Перевірити підключення» → «Імпортувати з роутера» (DHCP-сервери) → за потреби звузити діапазон автопризначення → «Додати ISP».
+
+- Сертифікат роутера перевіряється. Якщо його підписано AD CS, вставте CA у полі «CA-сертифікат». Ім'я чи IP в адресі мають збігатися з сертифікатом.
+- Пароль роутера зберігається в БД зашифрованим ключем, похідним від `DBL_SECRET_KEY`. **Не змінюйте `DBL_SECRET_KEY`** і зберігайте копію `.env` разом із бекапами: без нього паролі роутерів доведеться вводити заново.
+
 ## Оновлення
 
 ```sh

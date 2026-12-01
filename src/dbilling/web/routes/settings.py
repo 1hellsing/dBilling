@@ -39,6 +39,11 @@ def _roles_page(
     )
 
 
+@router.get("")
+def settings_index(request: Request, user: AdminDep) -> Response:
+    return render(request, "settings_index.html")
+
+
 @router.get("/roles")
 def roles_page(request: Request, db: DbDep, user: AdminDep) -> Response:
     return _roles_page(request, db)

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Роутери — dBilling{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Роутери</h1>
+  <a class="btn btn-primary" href="/routers/new">Додати роутер</a>
+</div>
+<table class="grid">
+  <thead>
+    <tr><th>Назва</th><th>Адреса</th><th>Режим швидкості</th><th>DHCP</th><th>ISP</th><th>Перевірка</th></tr>
+  </thead>
+  <tbody>
+  {% for r in routers %}
+    <tr>
+      <td><a href="/routers/{{ r.id }}"><strong>{{ r.name }}</strong></a>
+        {% if not r.enabled %}<br><span class="badge warn">вимкнено</span>{% endif %}</td>
+      <td class="mono">{{ r.rest_url }}</td>
+      <td>{{ r.queue_mode | upper }}</td>
+      <td>{{ r.dhcp_servers | map(attribute="ros_name") | join(", ") or "—" }}</td>
+      <td>{{ r.isps | map(attribute="name") | join(", ") or "—" }}</td>
+      <td>
+        {% if r.last_check_ok is none %}<span class="muted">не перевірявся</span>
+        {% elif r.last_check_ok %}<span class="badge ok">OK</span> <span class="muted">{{ r.last_check_at | dt }}</span>
+        {% else %}<span class="badge fail">помилка</span> <span class="muted">{{ r.last_check_at | dt }}</span>{% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="empty">Роутерів ще немає.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

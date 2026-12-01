@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Імпорт DHCP — dBilling{% endblock %}
+{% block content %}
+<p><a href="/routers/{{ router.id }}">← {{ router.name }}</a></p>
+<h1>DHCP-сервери на роутері «{{ router.name }}»</h1>
+<p class="muted-block">
+  Виберіть сервери, якими керуватиме dBilling. Підмережу і шлюз визначено з <span class="mono">/ip dhcp-server network</span>.
+  Діапазон автопризначення спершу — уся підмережа; звузьте його після імпорту, щоб не перетинатися з динамічним пулом.
+</p>
+<form method="post" class="form">
+  {{ csrf(user) }}
+  <table class="grid">
+    <thead><tr><th></th><th>Сервер</th><th>Інтерфейс</th><th>Підмережа</th><th>Шлюз</th><th>Динамічний пул</th></tr></thead>
+    <tbody>
+    {% for d in discovered %}
+      <tr class="{{ 'inactive' if d.name in existing else '' }}">
+        <td>
+          {% if d.name in existing %}<span class="badge ok">вже додано</span>
+          {% elif not d.subnet %}<span class="badge warn" title="Немає пулу чи network для цього сервера">немає підмережі</span>
+          {% else %}<input type="checkbox" name="names" value="{{ d.name }}" aria-label="{{ d.name }}">{% endif %}
+        </td>
+        <td class="mono"><strong>{{ d.name }}</strong>{% if d.disabled %} <span class="badge warn">вимкнений</span>{% endif %}</td>
+        <td class="mono">{{ d.interface }}</td>
+        <td class="mono">{{ d.subnet or "—" }}</td>
+        <td class="mono">{{ d.gateway or "—" }}</td>
+        <td class="mono">{{ d.pool_ranges | join(", ") or "—" }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="empty">На роутері немає DHCP-серверів.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="buttons spaced">
+    <button type="submit" class="btn btn-primary">Імпортувати вибрані</button>
+    <a class="btn" href="/routers/{{ router.id }}">Скасувати</a>
+  </div>
+</form>
+{% endblock %}

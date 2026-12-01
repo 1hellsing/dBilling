@@ -13,12 +13,25 @@ from starlette.responses import Response
 from dbilling import __version__
 from dbilling.auth.directory import Directory
 from dbilling.auth.service import build_directory
+from dbilling.catalog.routers import ClientFactory
 from dbilling.config import Settings, get_settings
+from dbilling.crypto import SecretBox
 from dbilling.db import make_engine, make_session_factory
 from dbilling.health import DbHealthProbe, HealthProbe
 from dbilling.logship.pipeline import ExternalLogging, start_refresher
+from dbilling.routeros.client import RouterOsClient
 from dbilling.web.deps import AdminRequired, CsrfFailed, LoginRequired
-from dbilling.web.routes import audit, auth, settings, settings_logging, status
+from dbilling.web.routes import (
+    audit,
+    auth,
+    custom_fields,
+    locations,
+    routers,
+    settings,
+    settings_logging,
+    status,
+    tariffs,
+)
 from dbilling.web.templating import configure_templates, render
 
 _WEB_DIR = Path(__file__).parent
@@ -44,6 +57,7 @@ def create_app(
     health_probe: HealthProbe | None = None,
     directory: Directory | None = None,
     log_shipper: ExternalLogging | None = None,
+    router_client_factory: ClientFactory | None = None,
 ) -> FastAPI:
     cfg = settings_ or get_settings()
     factory = session_factory or make_session_factory(make_engine(cfg.database_url))
@@ -75,14 +89,23 @@ def create_app(
     app.state.health_probe = health_probe or DbHealthProbe(factory)
     app.state.directory = directory or build_directory(cfg)
     app.state.log_shipper = log_shipper
+    app.state.secret_box = SecretBox(cfg.secret_key.get_secret_value())
+    app.state.router_client_factory = router_client_factory or RouterOsClient
     configure_templates(cfg.timezone)
 
     app.mount("/static", StaticFiles(directory=_WEB_DIR / "static"), name="static")
-    app.include_router(status.router)
-    app.include_router(auth.router)
-    app.include_router(audit.router)
-    app.include_router(settings.router)
-    app.include_router(settings_logging.router)
+    for module in (
+        status,
+        auth,
+        audit,
+        locations,
+        tariffs,
+        custom_fields,
+        routers,
+        settings,
+        settings_logging,
+    ):
+        app.include_router(module.router)
 
     @app.middleware("http")
     async def security(

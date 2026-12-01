@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_block, csrf, text %}
+{% block title %}ISP — dBilling{% endblock %}
+{% block content %}
+<p><a href="/routers/{{ router.id }}#isp">← {{ router.name }}</a></p>
+<h1>{{ "ISP «%s»" % isp.name if isp else "Новий канал ISP" }}</h1>
+{{ errors_block(errors) }}
+{% if tables_error %}
+  <div class="alert error">Не вдалося отримати таблиці маршрутизації з роутера — введіть назву вручну. {{ tables_error }}</div>
+{% endif %}
+<form method="post" class="form settings-form">
+  {{ csrf(user) }}
+  <fieldset>
+    <legend>Канал</legend>
+    <div class="form-row">
+      {{ text("name", "Назва", v.name, "ISP2", required=true) }}
+      {% if tables %}
+      <div class="field">
+        <label for="routing_table">Таблиця маршрутизації</label>
+        <select id="routing_table" name="routing_table">
+          {% for t in tables %}<option value="{{ t }}" {% if v.routing_table == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+          {% if v.routing_table and v.routing_table not in tables %}
+            <option value="{{ v.routing_table }}" selected>{{ v.routing_table }} (немає на роутері)</option>
+          {% endif %}
+        </select>
+        <span class="hint">з /routing/table роутера</span>
+      </div>
+      {% else %}
+        {{ text("routing_table", "Таблиця маршрутизації", v.routing_table, "ISP2", required=true) }}
+      {% endif %}
+    </div>
+  </fieldset>
+  <div class="buttons">
+    <button type="submit" class="btn btn-primary">Зберегти</button>
+    <a class="btn" href="/routers/{{ router.id }}#isp">Скасувати</a>
+  </div>
+</form>
+{% endblock %}

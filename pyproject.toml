@@ -18,6 +18,8 @@ dependencies = [
     # нова гілка pyasn1 може їх прибрати й зламати вхід через AD.
     "pyasn1>=0.6,<0.7",
     "python-multipart>=0.0.34",
+    "cryptography>=50.0.2",
+    "httpx>=0.29.0",
 ]
 
 [project.scripts]

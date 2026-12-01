@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_block, csrf, text %}
+{% block title %}{{ "Профіль «%s»" % tariff.name if tariff else "Новий профіль" }} — dBilling{% endblock %}
+{% block content %}
+<p><a href="/tariffs">← Профілі швидкості</a></p>
+<h1>{{ "Профіль «%s»" % tariff.name if tariff else "Новий профіль швидкості" }}</h1>
+<p class="muted-block">
+  Швидкість вводиться як у RouterOS: <span class="mono">100M</span>, <span class="mono">512k</span>,
+  <span class="mono">1G</span>. Число без одиниці — Мбіт/с. «До користувача» — download, «від користувача» — upload.
+</p>
+{{ errors_block(errors) }}
+
+<form method="post" class="form settings-form">
+  {{ csrf(user) }}
+  <fieldset>
+    <legend>Основне</legend>
+    <div class="form-row">
+      {{ text("name", "Назва", v.name, "100 Мбіт", required=true, cls="grow") }}
+      {{ text("rate_down", "До користувача", v.rate_down, "100M", required=true) }}
+      {{ text("rate_up", "Від користувача", v.rate_up, "100M", required=true) }}
+      {{ text("priority", "Пріоритет (1–8)", v.priority, "8", type="number") }}
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Гарантована швидкість (limit-at)</legend>
+    <div class="form-row">
+      {{ text("limit_at_down", "До користувача", v.limit_at_down, "0", "порожньо — не задано") }}
+      {{ text("limit_at_up", "Від користувача", v.limit_at_up, "0") }}
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Burst</legend>
+    <div class="form-row">
+      {{ text("burst_limit_down", "Burst до", v.burst_limit_down, "", "порожньо — без burst") }}
+      {{ text("burst_limit_up", "Burst від", v.burst_limit_up) }}
+      {{ text("burst_threshold_down", "Поріг до", v.burst_threshold_down) }}
+      {{ text("burst_threshold_up", "Поріг від", v.burst_threshold_up) }}
+      {{ text("burst_time_sec", "Час, с", v.burst_time_sec, "0", type="number") }}
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Режим PCQ</legend>
+    <div class="form-row">
+      {{ text("address_list_name", "Address-list", v.address_list_name, "100mb",
+              "ім'я списку хостів цього профілю на роутері", required=true) }}
+      {{ text("total_limit_down", "Сумарно до", v.total_limit_down, "", "на всіх хостів профілю; порожньо — без обмеження") }}
+      {{ text("total_limit_up", "Сумарно від", v.total_limit_up) }}
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Примітки</legend>
+    <input name="notes" type="text" value="{{ v.notes or '' }}">
+  </fieldset>
+  <div class="buttons">
+    <button type="submit" class="btn btn-primary">Зберегти</button>
+    <a class="btn" href="/tariffs">Скасувати</a>
+  </div>
+</form>
+{% endblock %}

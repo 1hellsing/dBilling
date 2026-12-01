@@ -124,6 +124,7 @@ form.inline { display: inline; margin: 0; }
 .form-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .form-row .field { min-width: 160px; }
 .form-row .field.grow { flex: 1; min-width: 320px; }
+.form-row .field.wide { min-width: 300px; }
 .form-row .btn-primary { margin-top: 0; }
 
 /* --- повідомлення --- */
@@ -195,6 +196,62 @@ table.diff tr.changed td { background: var(--warn-bg); }
 .settings-form label.check {
   display: inline-flex; gap: 6px; align-items: center; margin: 0; font-size: 15px;
 }
+
+/* --- довідники --- */
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+.page-head h1, .page-head h2 { margin: 0; }
+h2 + .grid, .page-head + .grid { margin-bottom: 8px; }
+.page-head[id] { margin-top: 28px; }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 14px 16px; margin: 0 0 16px;
+}
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+.card-title { margin: 0; font-size: 17px; }
+.card-actions { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+table.grid.floors th.floor-name { width: 220px; color: var(--text); font-size: 14px; white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip {
+  display: inline-block; padding: 3px 10px; border-radius: 999px;
+  background: var(--bg); border: 1px solid var(--border); font-size: 13px; cursor: default; list-style: none;
+}
+summary.chip { cursor: pointer; }
+summary.chip::-webkit-details-marker, .popover > summary::-webkit-details-marker { display: none; }
+.popover { position: relative; display: inline-block; }
+.popover > summary { list-style: none; }
+.popover-body {
+  position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; min-width: 260px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
+}
+.card-actions .popover-body { left: auto; right: 0; }
+.popover-body .btn-danger { margin-top: 10px; }
+.inline-add { display: inline-flex; gap: 6px; align-items: center; }
+.inline-add input {
+  padding: 4px 8px; font: inherit; font-size: 13px; width: 140px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);
+}
+.inline-add .btn { padding: 4px 10px; font-size: 13px; }
+.floor-add { margin-top: 10px; }
+.floor-add input[name="name"] { width: 280px; }
+.floor-add input[name="sort_order"] { width: 90px; }
+tr.inactive td { color: var(--muted); }
+.form textarea {
+  width: 100%; padding: 8px 10px; font: 13px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);
+}
+.checks { display: flex; gap: 18px; margin-top: 12px; }
+.buttons.spaced { margin-top: 14px; }
+.static { padding: 8px 0; }
+table.status.wide { width: 100%; margin-bottom: 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.tile {
+  display: flex; flex-direction: column; gap: 4px; padding: 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); text-decoration: none;
+}
+.tile:hover { border-color: var(--accent); }
+.tile span { color: var(--muted); font-size: 13px; }
 
 .footer {
   padding: 12px 24px;

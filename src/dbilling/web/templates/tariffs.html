@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_block, delete_button %}
+{% block title %}Швидкості — dBilling{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Профілі швидкості</h1>
+  {% if user.is_admin %}<a class="btn btn-primary" href="/tariffs/new">Додати профіль</a>{% endif %}
+</div>
+{{ errors_block(errors or []) }}
+<table class="grid">
+  <thead>
+    <tr>
+      <th>Назва</th><th>До користувача</th><th>Від користувача</th><th>Гарантована</th>
+      <th>Burst</th><th>Address-list (PCQ)</th>{% if user.is_admin %}<th></th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for t in tariffs %}
+    <tr>
+      <td><strong>{{ t.name }}</strong>{% if t.notes %}<br><span class="muted">{{ t.notes }}</span>{% endif %}</td>
+      <td>{{ t.rate_down | rate }}</td>
+      <td>{{ t.rate_up | rate }}</td>
+      <td>{{ t.limit_at_down | rate }} / {{ t.limit_at_up | rate }}</td>
+      <td>
+        {% if t.burst_limit_down or t.burst_limit_up %}
+          {{ t.burst_limit_down | rate }} / {{ t.burst_limit_up | rate }}
+          <br><span class="muted">поріг {{ t.burst_threshold_down | rate }} / {{ t.burst_threshold_up | rate }}, {{ t.burst_time_sec }} с</span>
+        {% else %}—{% endif %}
+      </td>
+      <td class="mono">{{ t.address_list_name }}</td>
+      {% if user.is_admin %}
+      <td class="actions">
+        <a class="btn" href="/tariffs/{{ t.id }}">Змінити</a>
+        {{ delete_button("/tariffs/%d/delete" % t.id, user, "Видалити профіль «%s»?" % t.name) }}
+      </td>
+      {% endif %}
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="empty">Профілів ще немає.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_block, csrf, delete_button %}
+{% block title %}Роутер «{{ router.name }}» — dBilling{% endblock %}
+{% block content %}
+<p><a href="/routers">← Роутери</a></p>
+<div class="page-head">
+  <h1>{{ router.name }}</h1>
+  <div class="card-actions">
+    <form method="post" action="/routers/{{ router.id }}/check" class="inline">
+      {{ csrf(user) }}
+      <button type="submit" class="btn btn-primary">Перевірити підключення</button>
+    </form>
+    <a class="btn" href="/routers/{{ router.id }}/edit">Налаштування</a>
+    {{ delete_button("/routers/%d/delete" % router.id, user,
+                     "Видалити роутер «%s» разом з його DHCP-серверами та ISP?" % router.name) }}
+  </div>
+</div>
+{% if info %}<div class="alert info">{{ info }}</div>{% endif %}
+{{ errors_block(errors) }}
+
+<table class="status wide">
+  <tr><th>Адреса</th><td class="mono">{{ router.rest_url }}
+    {% if not router.verify_tls %}<span class="badge warn">сертифікат не перевіряється</span>{% endif %}</td></tr>
+  <tr><th>Користувач</th><td class="mono">{{ router.username }}</td></tr>
+  <tr><th>Режим швидкості</th><td>{{ queue_mode_labels.get(router.queue_mode) }}</td></tr>
+  <tr><th>Списки</th><td>доступ: <span class="mono">{{ router.allow_list_name }}</span>,
+    внутрішні мережі: <span class="mono">{{ router.internal_list_name }}</span></td></tr>
+  <tr><th>Якір mangle</th><td class="mono">{{ router.mangle_anchor_comment }}</td></tr>
+  <tr><th>Стан</th><td>
+    {% if not router.enabled %}<span class="badge warn">вимкнено</span>{% endif %}
+    {% if router.last_check_ok is none %}<span class="muted">ще не перевірявся</span>
+    {% elif router.last_check_ok %}
+      <span class="badge ok">OK</span>
+      RouterOS {{ router.last_check_info.version }}, {{ router.last_check_info.board }}
+      {% if router.last_check_info.identity %}«{{ router.last_check_info.identity }}»{% endif %}
+      <span class="muted">{{ router.last_check_at | dt }}</span>
+    {% else %}
+      <span class="badge fail">помилка</span> {{ router.last_check_info.error }}
+      <span class="muted">{{ router.last_check_at | dt }}</span>
+    {% endif %}
+  </td></tr>
+</table>
+
+<div class="page-head" id="dhcp">
+  <h2>DHCP-сервери</h2>
+  <a class="btn" href="/routers/{{ router.id }}/dhcp/import">Імпортувати з роутера</a>
+</div>
+<table class="grid">
+  <thead><tr><th>Сервер</th><th>Інтерфейс</th><th>Підмережа</th><th>Шлюз</th><th>Діапазон автопризначення</th><th>Виключення</th><th></th></tr></thead>
+  <tbody>
+  {% for d in router.dhcp_servers %}
+    <tr class="{{ '' if d.enabled else 'inactive' }}">
+      <td><strong class="mono">{{ d.ros_name }}</strong>{% if not d.enabled %}<br><span class="badge warn">не використовується</span>{% endif %}</td>
+      <td class="mono">{{ d.interface }}</td>
+      <td class="mono">{{ d.subnet }}</td>
+      <td class="mono">{{ d.gateway }}</td>
+      <td class="mono">{{ d.alloc_start }} – {{ d.alloc_end }}</td>
+      <td class="mono">{{ d.excluded | replace("\n", ", ") }}</td>
+      <td class="actions">
+        <a class="btn" href="/routers/{{ router.id }}/dhcp/{{ d.id }}">Змінити</a>
+        {{ delete_button("/routers/%d/dhcp/%d/delete" % (router.id, d.id), user,
+                         "Прибрати DHCP-сервер «%s» з dBilling? На роутері він не зміниться." % d.ros_name, "Прибрати") }}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="empty">Ще немає. Імпортуйте DHCP-сервери з роутера.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<div class="page-head" id="isp">
+  <h2>Канали ISP</h2>
+  <a class="btn" href="/routers/{{ router.id }}/isp/new">Додати ISP</a>
+</div>
+<p class="muted-block">Хост, якому вибрано ISP, отримає mangle-правило mark-routing у відповідну таблицю маршрутизації.</p>
+<table class="grid">
+  <thead><tr><th>Назва</th><th>Таблиця маршрутизації</th><th></th></tr></thead>
+  <tbody>
+  {% for isp in router.isps %}
+    <tr>
+      <td><strong>{{ isp.name }}</strong></td>
+      <td class="mono">{{ isp.routing_table }}</td>
+      <td class="actions">
+        <a class="btn" href="/routers/{{ router.id }}/isp/{{ isp.id }}">Змінити</a>
+        {{ delete_button("/routers/%d/isp/%d/delete" % (router.id, isp.id), user, "Видалити ISP «%s»?" % isp.name) }}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="3" class="empty">Каналів ISP ще немає — увесь трафік іде основною таблицею.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

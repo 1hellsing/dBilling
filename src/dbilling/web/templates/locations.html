@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_block, csrf, delete_button %}
+{% block title %}Локації — dBilling{% endblock %}
+{% block content %}
+<h1>Локації</h1>
+<p class="muted-block">Будівля → поверх → кабінет. Кабінет завжди належить поверху.</p>
+{{ errors_block(errors) }}
+
+{% for b in buildings %}
+<section class="card" id="b{{ b.id }}">
+  <div class="card-head">
+    <div>
+      <h2 class="card-title">{{ b.name }}</h2>
+      {% if b.address %}<div class="muted">{{ b.address }}</div>{% endif %}
+      {% if b.notes %}<div class="muted">{{ b.notes }}</div>{% endif %}
+    </div>
+    {% if user.is_admin %}
+    <div class="card-actions">
+      <details class="popover">
+        <summary class="btn">Змінити</summary>
+        <form method="post" action="/locations/buildings/{{ b.id }}" class="form popover-body">
+          {{ csrf(user) }}
+          <label>Назва</label><input name="name" type="text" value="{{ b.name }}" required>
+          <label>Адреса</label><input name="address" type="text" value="{{ b.address }}">
+          <label>Примітки</label><input name="notes" type="text" value="{{ b.notes }}">
+          <button type="submit" class="btn btn-primary">Зберегти</button>
+        </form>
+      </details>
+      {{ delete_button("/locations/buildings/%d/delete" % b.id, user,
+                       "Видалити будівлю «%s» разом з усіма поверхами й кабінетами?" % b.name) }}
+    </div>
+    {% endif %}
+  </div>
+
+  <table class="grid floors">
+    <tbody>
+    {% for f in b.floors %}
+      <tr id="f{{ f.id }}">
+        <th class="floor-name">
+          {{ f.name }}
+          {% if user.is_admin %}
+          <details class="popover inline-popover">
+            <summary class="btn btn-link">змінити</summary>
+            <form method="post" action="/locations/floors/{{ f.id }}" class="form popover-body">
+              {{ csrf(user) }}
+              <label>Назва поверху</label><input name="name" type="text" value="{{ f.name }}" required>
+              <label>Порядок</label><input name="sort_order" type="number" value="{{ f.sort_order }}">
+              <button type="submit" class="btn btn-primary">Зберегти</button>
+            </form>
+          </details>
+          {{ delete_button("/locations/floors/%d/delete" % f.id, user,
+                           "Видалити поверх «%s» разом з кабінетами?" % f.name, "×") }}
+          {% endif %}
+        </th>
+        <td>
+          <div class="chips">
+          {% for r in f.rooms %}
+            {% if user.is_admin %}
+            <details class="popover chip-popover">
+              <summary class="chip" title="{{ r.notes }}">{{ r.name }}</summary>
+              <div class="popover-body">
+                <form method="post" action="/locations/rooms/{{ r.id }}" class="form">
+                  {{ csrf(user) }}
+                  <label>Назва кабінету</label><input name="name" type="text" value="{{ r.name }}" required>
+                  <label>Примітки</label><input name="notes" type="text" value="{{ r.notes }}">
+                  <button type="submit" class="btn btn-primary">Зберегти</button>
+                </form>
+                {{ delete_button("/locations/rooms/%d/delete" % r.id, user,
+                                 "Видалити кабінет «%s»?" % r.name, "Видалити кабінет") }}
+              </div>
+            </details>
+            {% else %}
+            <span class="chip" title="{{ r.notes }}">{{ r.name }}</span>
+            {% endif %}
+          {% else %}
+            <span class="muted">кабінетів немає</span>
+          {% endfor %}
+          {% if user.is_admin %}
+            <form method="post" action="/locations/rooms" class="inline-add">
+              {{ csrf(user) }}
+              <input type="hidden" name="floor_id" value="{{ f.id }}">
+              <input name="name" type="text" placeholder="+ кабінет" required>
+              <button type="submit" class="btn">Додати</button>
+            </form>
+          {% endif %}
+          </div>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td class="empty">Поверхів ще немає.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% if user.is_admin %}
+  <form method="post" action="/locations/floors" class="inline-add floor-add">
+    {{ csrf(user) }}
+    <input type="hidden" name="building_id" value="{{ b.id }}">
+    <input name="name" type="text" placeholder="Новий поверх, напр. «1» чи «Цоколь»" required>
+    <input name="sort_order" type="number" placeholder="Порядок" title="Порядок у списку">
+    <button type="submit" class="btn">Додати поверх</button>
+  </form>
+  {% endif %}
+</section>
+{% else %}
+<p class="muted-block">Будівель ще немає.</p>
+{% endfor %}
+
+{% if user.is_admin %}
+<h2>Нова будівля</h2>
+<form method="post" action="/locations/buildings" class="form form-row">
+  {{ csrf(user) }}
+  <div class="field grow"><label for="b_name">Назва</label><input id="b_name" name="name" type="text" required></div>
+  <div class="field grow"><label for="b_addr">Адреса</label><input id="b_addr" name="address" type="text"></div>
+  <div class="field"><button type="submit" class="btn btn-primary">Додати</button></div>
+</form>
+{% endif %}
+{% endblock %}

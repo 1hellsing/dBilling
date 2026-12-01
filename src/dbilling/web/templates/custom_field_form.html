@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_block, csrf, text, checkbox %}
+{% block title %}{{ "Поле «%s»" % field.label if field else "Нове поле" }} — dBilling{% endblock %}
+{% block content %}
+<p><a href="/fields">← Додаткові поля</a></p>
+<h1>{{ "Поле «%s»" % field.label if field else "Нове додаткове поле" }}</h1>
+{{ errors_block(errors) }}
+<form method="post" class="form settings-form">
+  {{ csrf(user) }}
+  <fieldset>
+    <legend>Поле</legend>
+    <div class="form-row">
+      {{ text("label", "Назва", v.label, "Інвентарний номер", required=true, cls="grow") }}
+      {% if field %}
+        <div class="field"><label>Ключ</label><div class="static mono">{{ field.key }}</div></div>
+        <div class="field"><label>Тип</label><div class="static">{{ type_labels.get(field.type) }}</div></div>
+      {% else %}
+        {{ text("key", "Ключ", v.key, "inventory_no", "латиниця, цифри, _; змінити потім не можна", required=true) }}
+        <div class="field">
+          <label for="type">Тип</label>
+          <select id="type" name="type">
+            {% for code, label in type_labels.items() %}
+            <option value="{{ code }}" {% if v.type == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <span class="hint">змінити потім не можна</span>
+        </div>
+      {% endif %}
+      {{ text("sort_order", "Порядок", v.sort_order, "0", type="number") }}
+    </div>
+    {% if not field or field.type == "select" %}
+    <label for="options">Варіанти для типу «Список» — по одному в рядку</label>
+    <textarea id="options" name="options" rows="5">{{ v.options or "" }}</textarea>
+    {% endif %}
+    <div class="checks">
+      {{ checkbox("required", "Обов'язкове", v.required) }}
+      {{ checkbox("searchable", "Шукати за цим полем", v.searchable) }}
+    </div>
+  </fieldset>
+  <div class="buttons">
+    <button type="submit" class="btn btn-primary">Зберегти</button>
+    <a class="btn" href="/fields">Скасувати</a>
+  </div>
+</form>
+{% endblock %}

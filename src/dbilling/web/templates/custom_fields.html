@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Додаткові поля — dBilling{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Додаткові поля хостів</h1>
+  {% if user.is_admin %}<a class="btn btn-primary" href="/fields/new">Додати поле</a>{% endif %}
+</div>
+<p class="muted-block">
+  Поля з'являться у формі хоста. Неактивне поле приховується у формі, але збережені значення лишаються.
+</p>
+<table class="grid">
+  <thead>
+    <tr><th>Назва</th><th>Ключ</th><th>Тип</th><th>Обов'язкове</th><th>У пошуку</th><th>Стан</th>{% if user.is_admin %}<th></th>{% endif %}</tr>
+  </thead>
+  <tbody>
+  {% for f in fields %}
+    <tr class="{{ '' if f.active else 'inactive' }}">
+      <td><strong>{{ f.label }}</strong>
+        {% if f.type == "select" %}<br><span class="muted">{{ f.options | join(", ") }}</span>{% endif %}
+      </td>
+      <td class="mono">{{ f.key }}</td>
+      <td>{{ type_labels.get(f.type, f.type) }}</td>
+      <td>{{ "так" if f.required else "—" }}</td>
+      <td>{{ "так" if f.searchable else "—" }}</td>
+      <td>{% if f.active %}<span class="badge ok">активне</span>{% else %}<span class="badge warn">вимкнене</span>{% endif %}</td>
+      {% if user.is_admin %}
+      <td class="actions">
+        <a class="btn" href="/fields/{{ f.id }}">Змінити</a>
+        <form method="post" action="/fields/{{ f.id }}/active" class="inline">
+          {{ csrf(user) }}
+          <input type="hidden" name="active" value="{{ '0' if f.active else '1' }}">
+          <button type="submit" class="btn">{{ "Вимкнути" if f.active else "Увімкнути" }}</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="empty">Додаткових полів ще немає.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

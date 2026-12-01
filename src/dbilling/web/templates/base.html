@@ -6,6 +6,7 @@
   <title>{% block title %}dBilling{% endblock %}</title>
   {# Лише шлях, без схеми й хоста: не залежить від того, як nginx передав Host/протокол. #}
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path }}?v={{ app_version }}">
+  <script src="{{ url_for('static', path='js/app.js').path }}?v={{ app_version }}" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -13,12 +14,11 @@
     {% if user %}
     <nav class="nav">
       <a href="/">Стан</a>
+      <a href="/locations">Локації</a>
+      <a href="/tariffs">Швидкості</a>
+      {% if user.is_admin %}<a href="/routers">Роутери</a>{% endif %}
       <a href="/audit">Журнал</a>
-      {% if user.is_admin %}
-      <a href="/settings/roles">Ролі AD</a>
-      <a href="/settings/sessions">Сесії</a>
-      <a href="/settings/logging">Логування</a>
-      {% endif %}
+      {% if user.is_admin %}<a href="/settings">Налаштування</a>{% else %}<a href="/fields">Додаткові поля</a>{% endif %}
     </nav>
     <div class="usermenu">
       <span class="username">{{ user.display_name }}</span>

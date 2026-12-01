@@ -2,10 +2,12 @@ import os
 import re
 from collections.abc import Iterator
 from datetime import datetime
+from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, make_url
+from sqlalchemy import create_engine, event, make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -15,6 +17,7 @@ from dbilling.auth.passwords import hash_password
 from dbilling.config import Settings
 from dbilling.db import make_session_factory
 from dbilling.models import Base, RoleMapping
+from dbilling.routeros.client import RouterConnection, RouterOsClient
 from dbilling.web.app import create_app
 
 TEST_SECRET = "x" * 32
@@ -89,6 +92,12 @@ def db_factory() -> sessionmaker[Session]:
         poolclass=StaticPool,
         connect_args={"check_same_thread": False},
     )
+
+    @event.listens_for(engine, "connect")
+    def _fk_on(dbapi_conn: Any, _record: Any) -> None:
+        # Як у PostgreSQL: зовнішні ключі й ON DELETE CASCADE працюють.
+        dbapi_conn.execute("PRAGMA foreign_keys=ON")
+
     Base.metadata.create_all(engine)
     return make_session_factory(engine)
 
@@ -130,12 +139,74 @@ def web_settings() -> Settings:
     return make_settings(local_admin_password_hash=hash_password(LOCAL_ADMIN_PASSWORD))
 
 
+class FakeRouterOS:
+    """REST API RouterOS у пам'яті (httpx.MockTransport)."""
+
+    def __init__(self) -> None:
+        self.data: dict[str, Any] = {
+            "/rest/system/resource": {
+                "version": "7.16.2 (stable)",
+                "board-name": "CCR2004",
+                "uptime": "10d",
+            },
+            "/rest/system/identity": {"name": "core-router"},
+            "/rest/ip/dhcp-server": [
+                {
+                    ".id": "*1",
+                    "name": "defconf",
+                    "interface": "bridge",
+                    "address-pool": "dhcp",
+                    "disabled": "false",
+                },
+                {
+                    ".id": "*2",
+                    "name": "guests",
+                    "interface": "vlan20",
+                    "address-pool": "nopool",
+                    "disabled": "true",
+                },
+            ],
+            "/rest/ip/pool": [{"name": "dhcp", "ranges": "1.2.3.150-1.2.3.250"}],
+            "/rest/ip/dhcp-server/network": [{"address": "1.2.3.0/24", "gateway": "1.2.3.1"}],
+            "/rest/routing/table": [{"name": "main"}, {"name": "ISP2"}, {"name": "ISP1"}],
+        }
+        self.down = False
+        self.status = 200
+        self.requests: list[httpx.Request] = []
+        self.transport = httpx.MockTransport(self._handle)
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.down:
+            raise httpx.ConnectError("connection refused", request=request)
+        if self.status != 200:
+            return httpx.Response(self.status, json={"error": self.status, "message": "fail"})
+        if request.url.path not in self.data:
+            return httpx.Response(400, json={"error": 400, "message": "no such command"})
+        return httpx.Response(200, json=self.data[request.url.path])
+
+    def factory(self, conn: RouterConnection) -> RouterOsClient:
+        return RouterOsClient(conn, transport=self.transport)
+
+
+@pytest.fixture
+def ros() -> FakeRouterOS:
+    return FakeRouterOS()
+
+
 @pytest.fixture
 def client(
-    web_settings: Settings, db_factory: sessionmaker[Session], directory: FakeDirectory
+    web_settings: Settings,
+    db_factory: sessionmaker[Session],
+    directory: FakeDirectory,
+    ros: FakeRouterOS,
 ) -> TestClient:
     app = create_app(
-        web_settings, session_factory=db_factory, health_probe=StubProbe(), directory=directory
+        web_settings,
+        session_factory=db_factory,
+        health_probe=StubProbe(),
+        directory=directory,
+        router_client_factory=ros.factory,
     )
     return TestClient(app, base_url="https://testserver", follow_redirects=False)
 

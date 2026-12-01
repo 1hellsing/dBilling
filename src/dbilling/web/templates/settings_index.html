@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Налаштування — dBilling{% endblock %}
+{% block content %}
+<h1>Налаштування</h1>
+<div class="tiles">
+  <a class="tile" href="/settings/roles"><strong>Ролі AD</strong><span>Які групи AD мають доступ і з якою роллю</span></a>
+  <a class="tile" href="/settings/sessions"><strong>Сесії</strong><span>Хто зараз у системі; завершення сесій</span></a>
+  <a class="tile" href="/settings/logging"><strong>Журнал і логування</strong><span>Graylog (GELF / Syslog), термін зберігання журналу</span></a>
+  <a class="tile" href="/fields"><strong>Додаткові поля</strong><span>Власні поля в картці хоста</span></a>
+</div>
+{% endblock %}

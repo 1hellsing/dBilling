@@ -9,12 +9,20 @@ from starlette.responses import Response
 
 from dbilling import __version__
 from dbilling.models import ROLE_ADMIN, ROLE_VIEWER
+from dbilling.rates import format_rate, human_rate
 
 ROLE_LABELS = {ROLE_ADMIN: "Адміністратор", ROLE_VIEWER: "Перегляд"}
+QUEUE_MODE_LABELS = {
+    "simple": "Simple queue (черга на кожен хост)",
+    "pcq": "PCQ (черга на профіль)",
+}
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.globals["app_version"] = __version__
 templates.env.globals["role_labels"] = ROLE_LABELS
+templates.env.globals["queue_mode_labels"] = QUEUE_MODE_LABELS
+templates.env.filters["rate"] = human_rate
+templates.env.filters["ros_rate"] = format_rate
 
 
 def configure_templates(timezone: str) -> None:

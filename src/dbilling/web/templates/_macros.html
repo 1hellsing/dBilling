@@ -1,0 +1,25 @@
+{% macro errors_block(errors) %}
+  {% for e in errors %}<div class="alert error" role="alert">{{ e }}</div>{% endfor %}
+{% endmacro %}
+
+{% macro csrf(user) %}<input type="hidden" name="csrf_token" value="{{ user.csrf_token }}">{% endmacro %}
+
+{% macro text(name, label, value, placeholder="", hint="", required=false, type="text", cls="") %}
+  <div class="field {{ cls }}">
+    <label for="{{ name }}">{{ label }}</label>
+    <input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value if value is not none else '' }}"
+           placeholder="{{ placeholder }}" spellcheck="false" {% if required %}required{% endif %}>
+    {% if hint %}<span class="hint">{{ hint }}</span>{% endif %}
+  </div>
+{% endmacro %}
+
+{% macro checkbox(name, label, checked) %}
+  <label class="check"><input type="checkbox" name="{{ name }}" {% if checked %}checked{% endif %}> {{ label }}</label>
+{% endmacro %}
+
+{% macro delete_button(action, user, question, label="Видалити") %}
+  <form method="post" action="{{ action }}" class="inline" data-confirm="{{ question }}">
+    {{ csrf(user) }}
+    <button type="submit" class="btn btn-danger">{{ label }}</button>
+  </form>
+{% endmacro %}

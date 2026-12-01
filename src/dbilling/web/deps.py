@@ -3,14 +3,17 @@
 import hmac
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session, sessionmaker
 
 from dbilling.auth.directory import Directory
 from dbilling.auth.service import SESSION_COOKIE, SessionExpired, SessionInvalid, load_session
+from dbilling.catalog.common import Actor
+from dbilling.catalog.routers import ClientFactory
 from dbilling.config import Settings
+from dbilling.crypto import SecretBox
 from dbilling.models import ROLE_ADMIN
 
 
@@ -101,6 +104,33 @@ AdminDep = Annotated[CurrentUser, Depends(require_admin)]
 def verify_csrf(user: CurrentUser, token: str | None) -> None:
     if not token or not hmac.compare_digest(user.csrf_token, token):
         raise CsrfFailed
+
+
+def actor_of(request: Request, user: CurrentUser) -> Actor:
+    return Actor(username=user.username, role=user.role, ip=client_ip(request))
+
+
+def get_secret_box(request: Request) -> SecretBox:
+    box: SecretBox = request.app.state.secret_box
+    return box
+
+
+def get_client_factory(request: Request) -> ClientFactory:
+    factory: ClientFactory = request.app.state.router_client_factory
+    return factory
+
+
+SecretBoxDep = Annotated[SecretBox, Depends(get_secret_box)]
+ClientFactoryDep = Annotated[ClientFactory, Depends(get_client_factory)]
+
+
+async def form_dict(request: Request, checkboxes: tuple[str, ...] = ()) -> dict[str, Any]:
+    """Поля форми як словник; чекбокси → bool (відсутній у формі = False)."""
+    form = await request.form()
+    data: dict[str, Any] = {k: v for k, v in form.items() if isinstance(v, str)}
+    for name in checkboxes:
+        data[name] = name in form
+    return data
 
 
 def safe_next(value: str | None) -> str:

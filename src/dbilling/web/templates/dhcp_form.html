@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_block, csrf, text, checkbox %}
+{% block title %}DHCP «{{ dhcp.ros_name }}» — dBilling{% endblock %}
+{% block content %}
+<p><a href="/routers/{{ router.id }}#dhcp">← {{ router.name }}</a></p>
+<h1>DHCP-сервер «{{ dhcp.ros_name }}»</h1>
+<p class="muted-block">Інтерфейс: <span class="mono">{{ dhcp.interface }}</span>. Ці налаштування використовуються лише в dBilling — на роутері DHCP-сервер не змінюється.</p>
+{{ errors_block(errors) }}
+<form method="post" class="form settings-form">
+  {{ csrf(user) }}
+  <fieldset>
+    <legend>Мережа</legend>
+    <div class="form-row">
+      {{ text("subnet", "Підмережа", v.subnet, "10.0.0.0/24", required=true) }}
+      {{ text("gateway", "Шлюз", v.gateway, "10.0.0.1") }}
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Автопризначення IP</legend>
+    <div class="form-row">
+      {{ text("alloc_start", "Початок діапазону", v.alloc_start, "10.0.0.10", required=true) }}
+      {{ text("alloc_end", "Кінець діапазону", v.alloc_end, "10.0.0.200", required=true) }}
+    </div>
+    <label for="excluded">Виключення — IP або діапазон «a-b», по одному в рядку</label>
+    <textarea id="excluded" name="excluded" rows="4" spellcheck="false">{{ v.excluded or "" }}</textarea>
+    <div class="checks">{{ checkbox("enabled", "Використовувати для нових хостів", v.enabled) }}</div>
+  </fieldset>
+  <div class="buttons">
+    <button type="submit" class="btn btn-primary">Зберегти</button>
+    <a class="btn" href="/routers/{{ router.id }}#dhcp">Скасувати</a>
+  </div>
+</form>
+{% endblock %}
