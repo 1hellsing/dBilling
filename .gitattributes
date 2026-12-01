@@ -1,0 +1,4 @@
+# Розробка на Windows, запуск на Linux: усі текстові файли з LF.
+* text=auto eol=lf
+*.png binary
+*.ico binary

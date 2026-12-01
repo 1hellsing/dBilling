@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Стан системи</h1>
+<table class="status">
+  <tr>
+    <th>База даних</th>
+    <td>
+      {% if report.database_ok %}<span class="badge ok">працює</span>
+      {% else %}<span class="badge fail">недоступна</span>{% endif %}
+    </td>
+  </tr>
+  <tr>
+    <th>Фоновий процес</th>
+    <td>
+      {% if report.worker == "ok" %}<span class="badge ok">працює</span>
+      {% elif report.worker == "stale" %}<span class="badge warn">не відповідає</span>
+      {% else %}<span class="badge fail">немає даних</span>{% endif %}
+      {% if worker_last_beat %}
+        <span class="muted">останній сигнал {{ worker_last_beat.strftime("%d.%m.%Y %H:%M:%S") }}</span>
+      {% endif %}
+    </td>
+  </tr>
+</table>
+{% endblock %}

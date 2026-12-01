@@ -1,0 +1,103 @@
+name: dbilling
+
+x-app: &app
+  build: .
+  image: dbilling:latest
+  env_file: .env
+  environment:
+    DBL_DB_HOST: postgres
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DBL_DB_NAME:-dbilling}
+      POSTGRES_USER: ${DBL_DB_USER:-dbilling}
+      POSTGRES_PASSWORD: ${DBL_DB_PASSWORD:?задайте DBL_DB_PASSWORD у .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [db]
+
+  migrate:
+    <<: *app
+    command: ["dbilling", "migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [db]
+
+  app:
+    <<: *app
+    command: ["dbilling", "web"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    # db — доступ до PostgreSQL; edge — nginx і вихід до AD.
+    networks: [db, edge]
+
+  worker:
+    <<: *app
+    command: ["dbilling", "worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # edge — вихід до роутерів MikroTik.
+    networks: [db, edge]
+
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    ports:
+      - "${DBL_HTTP_PORT:-80}:80"
+      - "${DBL_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro,Z
+      - ./deploy/nginx/certs:/etc/nginx/certs:ro,Z
+    depends_on:
+      app:
+        condition: service_healthy
+    networks: [edge]
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${DBL_DB_NAME:-dbilling}
+      PGUSER: ${DBL_DB_USER:-dbilling}
+      PGPASSWORD: ${DBL_DB_PASSWORD:?задайте DBL_DB_PASSWORD у .env}
+      BACKUP_TIME: ${DBL_BACKUP_TIME:-02:30}
+      BACKUP_KEEP_DAYS: ${DBL_BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./deploy/backup/backup.sh:/backup.sh:ro,Z
+      - ${DBL_BACKUP_DIR:-./backups}:/backups:Z
+      # Час резервного копіювання — за часовим поясом сервера.
+      - /etc/localtime:/etc/localtime:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [db]
+
+volumes:
+  pgdata:
+
+networks:
+  # Внутрішня мережа без виходу назовні: PostgreSQL недоступна ні ззовні, ні в інтернет.
+  db:
+    internal: true
+  edge: {}
