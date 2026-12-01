@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Сесії — dBilling{% endblock %}
+{% block content %}
+<h1>Активні сесії</h1>
+<table class="grid">
+  <thead>
+    <tr><th>Користувач</th><th>Роль</th><th>IP</th><th>Вхід</th><th>Активність</th><th>Діє до</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for s in sessions %}
+    <tr>
+      <td>{{ s.display_name }}<br><span class="muted">{{ s.username }}{% if s.auth_source == "local" %} · локальний{% endif %}</span></td>
+      <td>{{ role_labels.get(s.role, s.role) }}</td>
+      <td class="mono">{{ s.ip or "" }}</td>
+      <td>{{ s.created_at | dt }}</td>
+      <td>{{ s.last_seen_at | dt }}</td>
+      <td>{{ s.expires_at | dt }}</td>
+      <td class="actions">
+        {% if s.id == current_id %}<span class="badge ok">ваша</span>{% endif %}
+        <form method="post" action="/settings/sessions/{{ s.id }}/revoke" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ user.csrf_token }}">
+          <button type="submit" class="btn btn-danger">Завершити</button>
+        </form>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="empty">Немає активних сесій.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -15,8 +15,8 @@
       {% if report.worker == "ok" %}<span class="badge ok">працює</span>
       {% elif report.worker == "stale" %}<span class="badge warn">не відповідає</span>
       {% else %}<span class="badge fail">немає даних</span>{% endif %}
-      {% if worker_last_beat %}
-        <span class="muted">останній сигнал {{ worker_last_beat.strftime("%d.%m.%Y %H:%M:%S") }}</span>
+      {% if report.worker_last_beat %}
+        <span class="muted">останній сигнал {{ report.worker_last_beat | dt }}</span>
       {% endif %}
     </td>
   </tr>

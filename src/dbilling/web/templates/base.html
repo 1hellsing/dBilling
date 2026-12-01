@@ -10,9 +10,23 @@
 <body>
   <header class="topbar">
     <a class="brand" href="/">dBilling</a>
+    {% if user %}
     <nav class="nav">
-      {% block nav %}{% endblock %}
+      <a href="/">Стан</a>
+      {% if user.is_admin %}
+      <a href="/settings/roles">Ролі AD</a>
+      <a href="/settings/sessions">Сесії</a>
+      {% endif %}
     </nav>
+    <div class="usermenu">
+      <span class="username">{{ user.display_name }}</span>
+      <span class="role">{{ role_labels.get(user.role, user.role) }}</span>
+      <form method="post" action="/logout" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ user.csrf_token }}">
+        <button type="submit" class="btn btn-link">Вийти</button>
+      </form>
+    </div>
+    {% endif %}
   </header>
   <main class="content">
     {% block content %}{% endblock %}

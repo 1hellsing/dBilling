@@ -1,62 +1,64 @@
 from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
 from dbilling.config import Settings
 from dbilling.web.app import create_app
-from tests.conftest import StubProbe
+from tests.conftest import FakeDirectory, StubProbe, login_as
 
 
-def _client(settings: Settings, probe: StubProbe) -> TestClient:
-    return TestClient(create_app(settings, health_probe=probe))
+def _client(settings: Settings, db_factory: sessionmaker[Session], probe: StubProbe) -> TestClient:
+    app = create_app(
+        settings, session_factory=db_factory, health_probe=probe, directory=FakeDirectory()
+    )
+    return TestClient(app, base_url="https://testserver", follow_redirects=False)
 
 
-def test_healthz_ok(settings: Settings) -> None:
+def test_healthz_ok(settings: Settings, db_factory: sessionmaker[Session]) -> None:
     probe = StubProbe(last_beat=datetime.now(UTC))
-    response = _client(settings, probe).get("/healthz")
+    response = _client(settings, db_factory, probe).get("/healthz")
     assert response.status_code == 200
     body = response.json()
-    assert body["status"] == "ok"
-    assert body["database"] == "ok"
-    assert body["worker"] == "ok"
+    assert body == {**body, "status": "ok", "database": "ok", "worker": "ok"}
 
 
-def test_healthz_503_when_database_down(settings: Settings) -> None:
-    response = _client(settings, StubProbe(db_ok=False)).get("/healthz")
+def test_healthz_503_when_database_down(
+    settings: Settings, db_factory: sessionmaker[Session]
+) -> None:
+    response = _client(settings, db_factory, StubProbe(db_ok=False)).get("/healthz")
     assert response.status_code == 503
     assert response.json()["database"] == "fail"
 
 
-def test_healthz_200_when_worker_missing(settings: Settings) -> None:
+def test_healthz_200_when_worker_missing(
+    settings: Settings, db_factory: sessionmaker[Session]
+) -> None:
     # Відсутній worker не повинен перезапускати веб (healthcheck контейнера app).
-    response = _client(settings, StubProbe(last_beat=None)).get("/healthz")
+    response = _client(settings, db_factory, StubProbe(last_beat=None)).get("/healthz")
     assert response.status_code == 200
     assert response.json()["status"] == "degraded"
 
 
-def test_index_renders_status(settings: Settings) -> None:
-    probe = StubProbe(last_beat=datetime(2026, 12, 1, 10, 0, tzinfo=UTC))
-    response = _client(settings, probe).get("/")
+def test_index_renders_status_for_logged_in_user(client: TestClient) -> None:
+    assert login_as(client, "olena", "olena-pass") == 303
+    response = client.get("/")
     assert response.status_code == 200
     assert "Стан системи" in response.text
-    # 10:00 UTC = 12:00 за Києвом (зимовий час).
-    assert "01.12.2026 12:00:00" in response.text
+    assert "Олена Переглядач" in response.text
 
 
-def test_stylesheet_link_is_root_relative(settings: Settings) -> None:
+def test_stylesheet_link_is_root_relative(client: TestClient) -> None:
     # За nginx абсолютне http://-посилання блокується як mixed content на HTTPS-сторінці.
-    client = _client(settings, StubProbe())
-    html = client.get("/", headers={"Host": "dbilling.example:8443"}).text
+    html = client.get("/login", headers={"Host": "dbilling.example:8443"}).text
     assert 'href="/static/css/app.css?v=' in html
     assert "http://" not in html
 
 
-def test_static_css_served(settings: Settings) -> None:
-    response = _client(settings, StubProbe()).get("/static/css/app.css")
-    assert response.status_code == 200
+def test_static_css_served(client: TestClient) -> None:
+    assert client.get("/static/css/app.css").status_code == 200
 
 
-def test_api_docs_disabled(settings: Settings) -> None:
-    client = _client(settings, StubProbe())
+def test_api_docs_disabled(client: TestClient) -> None:
     for path in ("/docs", "/redoc", "/openapi.json"):
         assert client.get(path).status_code == 404

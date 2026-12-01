@@ -85,6 +85,74 @@ table.status th { font-weight: 600; width: 180px; }
 
 .muted { color: var(--muted); font-size: 13px; margin-left: 8px; }
 
+h2 { font-size: 17px; margin: 28px 0 12px; }
+
+.muted-block { color: var(--muted); margin: 0 0 16px; max-width: 760px; }
+.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; }
+
+/* --- верхня панель: користувач --- */
+.usermenu { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.usermenu .username { font-weight: 600; }
+.usermenu .role {
+  font-size: 12px; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px;
+}
+
+/* --- кнопки --- */
+.btn {
+  display: inline-block; border: 1px solid transparent; border-radius: 6px;
+  padding: 7px 14px; font: inherit; font-size: 14px; cursor: pointer;
+  background: var(--surface); color: var(--text); border-color: var(--border);
+}
+.btn:hover { border-color: var(--muted); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:hover { filter: brightness(1.08); border-color: var(--accent); }
+.btn-danger { color: var(--fail-text); }
+.btn-danger:hover { background: var(--fail-bg); border-color: var(--fail-text); }
+.btn-link { background: none; border: none; color: var(--accent); padding: 4px 6px; }
+.btn-link:hover { text-decoration: underline; }
+form.inline { display: inline; margin: 0; }
+
+/* --- форми --- */
+.form label { display: block; font-weight: 600; font-size: 13px; margin: 12px 0 4px; }
+.form input[type="text"], .form input[type="password"], .form select {
+  width: 100%; padding: 8px 10px; font: inherit;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);
+}
+.form input:focus, .form select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.form .btn-primary { margin-top: 18px; }
+.form-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.form-row .field { min-width: 160px; }
+.form-row .field.grow { flex: 1; min-width: 320px; }
+.form-row .btn-primary { margin-top: 0; }
+
+/* --- повідомлення --- */
+.alert { padding: 10px 14px; border-radius: 6px; margin: 0 0 14px; }
+.alert.error { background: var(--fail-bg); color: var(--fail-text); }
+.alert.info { background: #e8effc; color: #1d3f8a; }
+
+/* --- вхід --- */
+.login-card {
+  max-width: 380px; margin: 48px auto; padding: 28px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+}
+.login-card h1 { margin-bottom: 4px; }
+.login-card .btn-primary { width: 100%; }
+
+/* --- таблиці --- */
+table.grid {
+  width: 100%; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 8px; border-collapse: separate; border-spacing: 0;
+}
+table.grid th, table.grid td {
+  padding: 9px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border);
+}
+table.grid th { font-size: 13px; color: var(--muted); font-weight: 600; }
+table.grid tbody tr:last-child td { border-bottom: none; }
+table.grid td.actions { text-align: right; white-space: nowrap; }
+table.grid td.empty { color: var(--muted); text-align: center; padding: 20px; }
+table.grid .muted { margin-left: 0; }
+
 .footer {
   padding: 12px 24px;
   color: var(--muted);

@@ -12,3 +12,5 @@ build/
 backups/
 deploy/nginx/certs/*
 !deploy/nginx/certs/README.md
+deploy/ldap/*
+!deploy/ldap/README.md

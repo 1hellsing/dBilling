@@ -37,6 +37,9 @@ services:
   app:
     <<: *app
     command: ["dbilling", "web"]
+    volumes:
+      # CA-сертифікат AD CS для перевірки контролерів домену (LDAPS).
+      - ./deploy/ldap:/etc/dbilling/ldap:ro,Z
     depends_on:
       migrate:
         condition: service_completed_successfully

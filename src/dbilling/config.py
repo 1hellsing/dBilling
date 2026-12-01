@@ -1,6 +1,6 @@
 """Конфігурація інфраструктури зі змінних оточення (префікс DBL_).
 
-Тут лише те, що потрібно до старту застосунку: підключення до БД, секрети, логування.
+Тут лише те, що потрібно до старту застосунку: підключення до БД і AD, секрети, логування.
 Налаштування, які змінюються в UI, зберігаються в БД.
 """
 
@@ -30,6 +30,29 @@ class Settings(BaseSettings):
     worker_heartbeat_sec: float = Field(default=15, gt=0)
     worker_stale_after_sec: float = Field(default=60, gt=0)
 
+    # --- AD / LDAPS ---
+    # Контролери домену через кому: "dc1.corp.local,dc2.corp.local:636". Лише LDAPS.
+    ldap_servers: str = ""
+    ldap_base_dn: str = ""
+    # Де шукати групи; порожньо = ldap_base_dn.
+    ldap_group_base_dn: str = ""
+    ldap_bind_dn: str = ""
+    ldap_bind_password: SecretStr = SecretStr("")
+    # CA-сертифікат AD CS (PEM) для перевірки сертифікатів DC.
+    ldap_ca_file: str = "/etc/dbilling/ldap/ca.crt"
+    ldap_timeout_sec: float = Field(default=5, gt=0)
+
+    # --- Сесії та вхід ---
+    session_lifetime_hours: float = Field(default=12, gt=0)
+    cookie_secure: bool = True
+    login_window_min: int = Field(default=15, gt=0)
+    login_max_failures_user_ip: int = Field(default=5, gt=0)
+    login_max_failures_ip: int = Field(default=20, gt=0)
+
+    # --- Break-glass локальний адміністратор (вимкнений, поки хеш порожній) ---
+    local_admin_username: str = "dbilling-admin"
+    local_admin_password_hash: SecretStr = SecretStr("")
+
     @field_validator("timezone")
     @classmethod
     def _check_timezone(cls, value: str) -> str:
@@ -50,6 +73,18 @@ class Settings(BaseSettings):
             port=self.db_port,
             database=self.db_name,
         )
+
+    @property
+    def ldap_server_list(self) -> list[str]:
+        return [s.strip() for s in self.ldap_servers.split(",") if s.strip()]
+
+    @property
+    def ldap_configured(self) -> bool:
+        return bool(self.ldap_server_list and self.ldap_base_dn and self.ldap_bind_dn)
+
+    @property
+    def local_admin_enabled(self) -> bool:
+        return bool(self.local_admin_password_hash.get_secret_value())
 
 
 @lru_cache(maxsize=1)

@@ -13,6 +13,13 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-dev --no-editable
 
+# Тести на сервері (з PostgreSQL): docker compose -f docker-compose.test.yml run --rm tests
+FROM build AS test
+RUN uv sync --locked --no-editable
+COPY tests ./tests
+ENV PATH=/app/.venv/bin:$PATH
+CMD ["pytest", "-q"]
+
 FROM python:3.13-slim-trixie
 RUN groupadd --system dbilling \
  && useradd --system --gid dbilling --home-dir /app --shell /usr/sbin/nologin dbilling

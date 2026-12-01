@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Ролі AD — dBilling{% endblock %}
+{% block content %}
+<h1>Ролі AD</h1>
+<p class="muted-block">
+  Користувач отримує роль «Адміністратор», якщо входить (у тому числі через вкладені групи)
+  хоча б до однієї admin-групи; інакше «Перегляд», якщо входить до viewer-групи.
+  Зміни діють з наступного входу користувача.
+</p>
+
+{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+
+<table class="grid">
+  <thead>
+    <tr><th>Група AD (DN)</th><th>Роль</th><th>Додано</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for m in mappings %}
+    <tr>
+      <td class="mono">{{ m.group_dn }}</td>
+      <td>{{ role_labels.get(m.role, m.role) }}</td>
+      <td>{{ m.created_at | dt }}<br><span class="muted">{{ m.created_by }}</span></td>
+      <td class="actions">
+        <form method="post" action="/settings/roles/{{ m.id }}/delete" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ user.csrf_token }}">
+          <button type="submit" class="btn btn-danger">Видалити</button>
+        </form>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="empty">Ще немає жодної групи. Увійти зможе лише break-glass адміністратор.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>Додати групу</h2>
+<form method="post" action="/settings/roles" class="form form-row">
+  <input type="hidden" name="csrf_token" value="{{ user.csrf_token }}">
+  <div class="field grow">
+    <label for="group_dn">DN групи</label>
+    <input id="group_dn" name="group_dn" type="text" value="{{ form_group_dn }}"
+           placeholder="CN=dBilling-Admins,OU=Groups,DC=corp,DC=local" spellcheck="false" required>
+  </div>
+  <div class="field">
+    <label for="role">Роль</label>
+    <select id="role" name="role">
+      {% for r in roles %}
+      <option value="{{ r }}" {% if r == form_role %}selected{% endif %}>{{ role_labels.get(r, r) }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <button type="submit" class="btn btn-primary">Додати</button>
+  </div>
+</form>
+{% endblock %}

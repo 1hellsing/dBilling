@@ -61,6 +61,37 @@ sudo firewall-cmd --permanent --add-service=http --add-service=https
 sudo firewall-cmd --reload
 ```
 
+## Вхід через AD
+
+1. Покладіть CA AD CS у `deploy/ldap/ca.crt` (див. [README там](deploy/ldap/README.md)).
+2. Заповніть у `.env` блок `DBL_LDAP_*` (контролери домену, base DN, сервісний акаунт з правом лише читання).
+3. Перезапустіть: `docker compose up -d`.
+4. Перевірте вхід і групи свого облікового запису (пароль не відображається і не логується):
+
+   ```sh
+   docker compose exec app dbilling ldap-test
+   ```
+
+5. Задайте групу адміністраторів (далі ролі можна змінювати в інтерфейсі, «Ролі AD»):
+
+   ```sh
+   docker compose exec app dbilling roles add "CN=dBilling-Admins,OU=Groups,DC=corp,DC=local" admin --check
+   docker compose exec app dbilling roles add "CN=dBilling-Viewers,OU=Groups,DC=corp,DC=local" viewer --check
+   docker compose exec app dbilling roles list
+   ```
+
+Ролі визначаються при вході з урахуванням вкладених груп: admin-група важливіша за viewer. Сесія діє 12 годин від входу, після чого потрібен повторний вхід.
+
+### Break-glass адміністратор
+
+Локальний обліковий запис на випадок недоступності AD. Вимкнений, поки не задано хеш:
+
+```sh
+docker compose run --rm --no-deps app dbilling hash-password
+```
+
+Вставте результат у `DBL_LOCAL_ADMIN_PASSWORD_HASH` у `.env` і виконайте `docker compose up -d`. Кожен його вхід потрапляє в журнал. Щоб вимкнути — очистіть хеш.
+
 ## Оновлення
 
 ```sh
@@ -103,7 +134,14 @@ uv run mypy
 uv run pytest
 ```
 
-Тести з позначкою `postgres` (міграції, запис у БД) виконуються лише за наявності тестової БД, інакше пропускаються. Ім'я БД має містити `test`, її схему буде очищено:
+Більшість тестів працює на SQLite у пам'яті. Тести з позначкою `postgres` (міграції, специфічні для PostgreSQL запити) виконуються лише за наявності тестової БД, інакше пропускаються. На сервері їх зручно запускати в окремих контейнерах, не чіпаючи робочу БД:
+
+```sh
+docker compose -f docker-compose.test.yml run --rm --build tests
+docker compose -f docker-compose.test.yml down -v
+```
+
+Або з власною тестовою БД (ім'я має містити `test`, її схему буде очищено):
 
 ```sh
 DBL_TEST_DATABASE_URL=postgresql+psycopg://user:pass@host:5432/dbilling_test uv run pytest

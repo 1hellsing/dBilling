@@ -1,70 +1,107 @@
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Annotated
-from zoneinfo import ZoneInfo
+from urllib.parse import urlencode, urlsplit
 
-from fastapi import Depends, FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session, sessionmaker
+from starlette.responses import Response
 
 from dbilling import __version__
+from dbilling.auth.directory import Directory
+from dbilling.auth.service import build_directory
 from dbilling.config import Settings, get_settings
 from dbilling.db import make_engine, make_session_factory
-from dbilling.health import DbHealthProbe, HealthProbe, HealthReport, check_health
+from dbilling.health import DbHealthProbe, HealthProbe
+from dbilling.web.deps import AdminRequired, CsrfFailed, LoginRequired
+from dbilling.web.routes import auth, settings, status
+from dbilling.web.templating import configure_templates, render
 
 _WEB_DIR = Path(__file__).parent
-templates = Jinja2Templates(directory=_WEB_DIR / "templates")
-templates.env.globals["app_version"] = __version__
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
-def _settings(request: Request) -> Settings:
-    settings: Settings = request.app.state.settings
-    return settings
-
-
-def _health(request: Request, settings: Annotated[Settings, Depends(_settings)]) -> HealthReport:
-    probe: HealthProbe = request.app.state.health_probe
-    return check_health(probe, settings.worker_stale_after_sec)
+def _same_origin(request: Request) -> bool:
+    """Змінюючі запити дозволені лише з цього ж сайту (додатково до CSRF-токена)."""
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        return False
+    origin = request.headers.get("origin")
+    if origin is None:
+        return True
+    if origin == "null":
+        return False
+    return urlsplit(origin).netloc.lower() == request.headers.get("host", "").lower()
 
 
 def create_app(
-    settings: Settings | None = None, health_probe: HealthProbe | None = None
+    settings_: Settings | None = None,
+    *,
+    session_factory: sessionmaker[Session] | None = None,
+    health_probe: HealthProbe | None = None,
+    directory: Directory | None = None,
 ) -> FastAPI:
-    settings = settings or get_settings()
-    if health_probe is None:
-        health_probe = DbHealthProbe(make_session_factory(make_engine(settings.database_url)))
+    cfg = settings_ or get_settings()
+    if session_factory is None:
+        session_factory = make_session_factory(make_engine(cfg.database_url))
 
     # Лише веб-інтерфейс: автодокументація API не потрібна і не публікується.
     app = FastAPI(
         title="dBilling", version=__version__, docs_url=None, redoc_url=None, openapi_url=None
     )
-    app.state.settings = settings
-    app.state.health_probe = health_probe
+    app.state.settings = cfg
+    app.state.session_factory = session_factory
+    app.state.health_probe = health_probe or DbHealthProbe(session_factory)
+    app.state.directory = directory or build_directory(cfg)
+    configure_templates(cfg.timezone)
+
     app.mount("/static", StaticFiles(directory=_WEB_DIR / "static"), name="static")
+    app.include_router(status.router)
+    app.include_router(auth.router)
+    app.include_router(settings.router)
 
-    @app.get("/healthz")
-    def healthz(report: Annotated[HealthReport, Depends(_health)]) -> JSONResponse:
-        body = {
-            "status": report.status,
-            "database": "ok" if report.database_ok else "fail",
-            "worker": report.worker,
-            "version": __version__,
-        }
-        return JSONResponse(body, status_code=200 if report.database_ok else 503)
+    @app.middleware("http")
+    async def security(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        if request.method not in _SAFE_METHODS and not _same_origin(request):
+            return PlainTextResponse("Запит з іншого сайту відхилено", status_code=403)
+        response = await call_next(request)
+        if not request.url.path.startswith("/static/"):
+            # Сторінки з даними не кешуються (спільні ПК, кнопка «Назад» після виходу).
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
-    @app.get("/", response_class=HTMLResponse)
-    def index(
-        request: Request,
-        report: Annotated[HealthReport, Depends(_health)],
-        settings: Annotated[Settings, Depends(_settings)],
-    ) -> HTMLResponse:
-        last_beat = (
-            report.worker_last_beat.astimezone(ZoneInfo(settings.timezone))
-            if report.worker_last_beat
-            else None
+    @app.exception_handler(LoginRequired)
+    def _login_required(request: Request, exc: LoginRequired) -> Response:
+        params: dict[str, str] = {}
+        target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        if request.method == "GET" and target != "/":
+            params["next"] = target
+        if exc.reason:
+            params["reason"] = exc.reason
+        url = "/login" + (f"?{urlencode(params)}" if params else "")
+        return RedirectResponse(url, status_code=303)
+
+    @app.exception_handler(AdminRequired)
+    def _admin_required(request: Request, exc: AdminRequired) -> Response:
+        return render(
+            request,
+            "error.html",
+            {"title": "Недостатньо прав", "message": "Ця сторінка доступна лише адміністраторам."},
+            status_code=403,
         )
-        return templates.TemplateResponse(
-            request, "index.html", {"report": report, "worker_last_beat": last_beat}
+
+    @app.exception_handler(CsrfFailed)
+    def _csrf_failed(request: Request, exc: CsrfFailed) -> Response:
+        return render(
+            request,
+            "error.html",
+            {
+                "title": "Сторінка застаріла",
+                "message": "Оновіть сторінку і повторіть дію.",
+            },
+            status_code=403,
         )
 
     return app

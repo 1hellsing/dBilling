@@ -1,9 +1,9 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String
+from sqlalchemy import Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from dbilling.models.base import Base
+from dbilling.models.base import Base, UtcDateTime
 
 
 class WorkerHeartbeat(Base):
@@ -15,5 +15,5 @@ class WorkerHeartbeat(Base):
     hostname: Mapped[str] = mapped_column(String(255))
     pid: Mapped[int] = mapped_column(Integer)
     version: Mapped[str] = mapped_column(String(32))
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    last_beat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime] = mapped_column(UtcDateTime())
+    last_beat_at: Mapped[datetime] = mapped_column(UtcDateTime())

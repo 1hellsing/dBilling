@@ -1,0 +1,30 @@
+# Тести з PostgreSQL на сервері, не чіпаючи робочу БД:
+#   docker compose -f docker-compose.test.yml run --rm --build tests
+#   docker compose -f docker-compose.test.yml down -v
+name: dbilling-test
+
+services:
+  test-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: dbilling_test
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test -d dbilling_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  tests:
+    build:
+      context: .
+      target: test
+    working_dir: /src
+    environment:
+      DBL_TEST_DATABASE_URL: postgresql+psycopg://test:test@test-db:5432/dbilling_test
+    depends_on:
+      test-db:
+        condition: service_healthy
