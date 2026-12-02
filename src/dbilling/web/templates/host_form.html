@@ -25,8 +25,49 @@
     <legend>Пристрій</legend>
     <div class="form-row">
       {{ text("hostname", "Hostname", v.hostname, "buh-pc-01", "латиниця, цифри, . _ -", required=true) }}
-      {{ text("mac", "MAC-адреса", v.mac, "14:88:17:96:63:22", "будь-який формат", required=true, cls="wide") }}
+      <div class="field wide">
+        <label for="mac">MAC-адреса</label>
+        <div class="input-with-button">
+          <input id="mac" name="mac" type="text" value="{{ v.mac or '' }}" placeholder="14:88:17:96:63:22" spellcheck="false" required>
+          <button type="submit" name="op" value="macs" class="btn" formnovalidate
+                  title="Прочитати лог DHCP на роутерах і показати MAC, яким не видано IP">Хости без IP</button>
+        </div>
+        <span class="hint">будь-який формат</span>
+      </div>
     </div>
+    {% if macs %}
+    <div class="mac-picker" id="mac-picker">
+      {% for e in macs.errors %}<div class="alert warn">Не вдалося прочитати роутер {{ e }}</div>{% endfor %}
+      {% if macs.candidates %}
+      <p class="muted-block">Пристрої, що просили IP у DHCP і не отримали його (за логом роутера). Натисніть MAC, щоб підставити його у форму.</p>
+      <table class="grid">
+        <thead><tr><th>MAC</th><th>DHCP-сервер</th><th>Останній запит</th><th>Запитів</th><th></th></tr></thead>
+        <tbody>
+        {% for c in macs.candidates %}
+          <tr>
+            <td><button type="submit" name="pick_mac" value="{{ c.mac }}|{{ c.dhcp_server_id }}" class="btn-link mono"
+                        formnovalidate data-pick-mac="{{ c.mac }}" data-pick-dhcp="{{ c.dhcp_server_id }}">{{ c.mac }}</button></td>
+            <td class="mono">{% if routers | length > 1 %}{{ c.router_name }} / {% endif %}{{ c.server }}</td>
+            <td class="mono nowrap">{{ c.last_seen }}</td>
+            <td>{{ c.count }}</td>
+            <td>{% if c.archived %}<span class="muted">в архіві: {{ c.archived | join(", ") }}</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% elif not macs.errors %}
+      <div class="alert info">
+        {% if macs.requests %}
+          Усі пристрої, що просили IP за даними логу, вже мають lease або є в dBilling.
+        {% else %}
+          У лозі роутера немає запитів DHCP. Увімкніть журналювання теми dhcp,debug, наприклад:
+          <span class="mono">/system logging action add name=DHCP target=memory memory-lines=1000</span> і
+          <span class="mono">/system logging add topics=dhcp,debug,!packet,!state action=DHCP</span>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
   </fieldset>
 
   <fieldset>

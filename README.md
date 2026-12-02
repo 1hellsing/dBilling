@@ -118,6 +118,15 @@ dBilling працює з RouterOS 7 через REST API (HTTPS). На роуте
 
 Підмережу і шлюз dBilling бере з `/ip dhcp-server network` (за адресою роутера на інтерфейсі сервера), а якщо network немає — з `/ip address` цього інтерфейсу.
 
+Кнопка «Хости без IP» у формі хоста показує MAC-адреси, які просили IP у DHCP-серверів dBilling, але не отримали його (немає ні хоста в dBilling, ні lease на роутері). dBilling читає їх з логу роутера (`/log`), тому треба журналювати тему `dhcp,debug`. Буфер у пам'яті не зношує flash:
+
+```
+/system logging action add name=DHCP target=memory memory-lines=1000
+/system logging add topics=dhcp,debug,!packet,!state action=DHCP
+```
+
+Підходить і дія з `target=disk`: `/log` показує найновіші записи з неї. Пристрої, що надсилають client-id не на основі MAC (DUID), у список не потрапляють.
+
 ### Синхронізація
 
 Увімкнений роутер синхронізується фоновим процесом: за кілька секунд після зміни в dBilling і повністю кожні «Повна перевірка, с» (за замовчуванням 300). dBilling змінює лише свої об'єкти (comment `dbl:<id>:...`), а розбіжності на них виправляє автоматично й записує в журнал (`drift.corrected`).

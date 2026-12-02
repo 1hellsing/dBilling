@@ -59,6 +59,24 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 });
 
+// «Хости без IP»: клік по MAC підставляє його (і DHCP-сервер) у форму без перезавантаження.
+document.addEventListener("click", function (event) {
+  var button = event.target.closest ? event.target.closest("button[data-pick-mac]") : null;
+  if (!button) return;
+  event.preventDefault();
+  var mac = document.getElementById("mac");
+  if (mac) mac.value = button.getAttribute("data-pick-mac");
+  var dhcp = document.getElementById("dhcp_server_id");
+  var dhcpId = button.getAttribute("data-pick-dhcp");
+  if (dhcp && dhcpId && dhcp.querySelector('option[value="' + dhcpId + '"]')) {
+    dhcp.value = dhcpId;
+    dhcp.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  var picker = document.getElementById("mac-picker");
+  if (picker) picker.hidden = true;
+  if (mac) mac.focus();
+});
+
 // Перемикач теми: без вибору — як у системі; вибір запам'ятовується в браузері.
 function currentTheme() {
   var explicit = document.documentElement.getAttribute("data-theme");

@@ -14,7 +14,7 @@ from dbilling.catalog import locations, tariffs
 from dbilling.catalog.common import ValidationFailed
 from dbilling.catalog.custom_fields import list_fields
 from dbilling.catalog.routers import connection
-from dbilling.hosts import query, service
+from dbilling.hosts import query, service, unknown
 from dbilling.hosts.ipalloc import make_probe
 from dbilling.hosts.values import CUSTOM_PREFIX, display_custom, form_custom
 from dbilling.models import AuditEvent, DhcpServer, Host, Isp, Router
@@ -163,6 +163,7 @@ def _form(
     errors: list[str] | None = None,
     info: list[str] | None = None,
     warnings: list[str] | None = None,
+    macs: unknown.Found | None = None,
     status: int = 200,
 ) -> Response:
     dhcp_id = _int(str(values.get("dhcp_server_id", "")))
@@ -190,6 +191,7 @@ def _form(
             "tariffs": tariffs.list_tariffs(db),
             "fields": list_fields(db, active_only=True),
             "custom_prefix": CUSTOM_PREFIX,
+            "macs": macs,
         },
         status_code=status,
     )
@@ -210,6 +212,15 @@ async def _save(
 ) -> Response:
     data = await form_dict(request)
     verify_csrf(user, data.get("csrf_token"))
+    if data.get("op") == "macs":
+        return _form(request, db, data, host, macs=unknown.find_unknown(db, box, factory))
+    if data.get("pick_mac"):
+        # Без JavaScript: вибраний MAC (і його DHCP-сервер) підставляються у форму.
+        mac, _, dhcp = str(data.pop("pick_mac")).partition("|")
+        picked = {**data, "mac": mac}
+        if _int(dhcp):
+            picked["dhcp_server_id"] = dhcp
+        return _form(request, db, picked, host)
     probe = make_probe(box, factory)
     if data.get("op") == "suggest":
         try:

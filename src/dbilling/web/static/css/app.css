@@ -340,3 +340,11 @@ table.grid.hosts td { vertical-align: middle; }
 .theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .footer { padding-right: 72px; }
 .range-input { min-width: 250px; }
+
+/* Список «Хости без IP» у формі хоста */
+.mac-picker { margin-top: 12px; }
+.mac-picker .grid { margin-bottom: 0; }
+.mac-picker .btn-link { padding: 0; cursor: pointer; font-size: inherit; }
+.input-with-button { display: flex; gap: 8px; }
+.input-with-button input { flex: 1; min-width: 0; }
+.input-with-button .btn { white-space: nowrap; }
