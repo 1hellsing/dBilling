@@ -1,8 +1,10 @@
 """Хости: список і картка — усім, зміни — адміністраторам."""
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import RedirectResponse
@@ -14,7 +16,7 @@ from dbilling.catalog import locations, tariffs
 from dbilling.catalog.common import ValidationFailed
 from dbilling.catalog.custom_fields import list_fields
 from dbilling.catalog.routers import connection
-from dbilling.hosts import query, service, unknown
+from dbilling.hosts import query, schedule, service, unknown
 from dbilling.hosts.ipalloc import make_probe
 from dbilling.hosts.values import CUSTOM_PREFIX, display_custom, form_custom
 from dbilling.models import AuditEvent, DhcpServer, Host, Isp, Router
@@ -25,6 +27,7 @@ from dbilling.web.deps import (
     ClientFactoryDep,
     DbDep,
     SecretBoxDep,
+    SettingsDep,
     UserDep,
     actor_of,
     form_dict,
@@ -38,9 +41,11 @@ HISTORY_LIMIT = 30
 ROUTER_VIEW_TIMEOUT_SEC = 5.0
 
 NOTICE_SYNC_REQUESTED = "sync_requested"
+NOTICE_SCHEDULED = "scheduled"
 
 NOTICE_TEXTS = {
     NOTICE_SYNC_REQUESTED: "Синхронізацію поставлено в чергу: зазвичай вона займає кілька секунд.",
+    NOTICE_SCHEDULED: "Дію заплановано.",
     service.NOTICE_UNCHECKED: (
         "Роутер не вдалося прочитати, тому IP перевірено лише за базою dBilling. "
         "Причина — в історії змін нижче."
@@ -118,6 +123,7 @@ def hosts_page(
         {
             "flt": flt,
             "found": found,
+            "scheduled_ids": schedule.hosts_with_pending(db, [h.id for h in found.hosts]),
             "page_qs": urlencode(flt.as_params()),
             "sort_qs": sort_qs,
             "states": query.STATES,
@@ -288,6 +294,9 @@ def _card(
     *,
     notices: list[str] | None = None,
     errors: list[str] | None = None,
+    sched_values: dict[str, Any] | None = None,
+    sched_errors: list[str] | None = None,
+    tz: ZoneInfo | None = None,
     status: int = 200,
 ) -> Response:
     fields = list_fields(db)
@@ -318,9 +327,21 @@ def _card(
             "notices": [NOTICE_TEXTS[n] for n in dict.fromkeys(notices or []) if n in NOTICE_TEXTS],
             "errors": errors or [],
             "sync_labels": query.SYNC_LABELS,
+            "schedules": schedule.pending_for_host(db, h.id),
+            "sched_v": sched_values or {"action": "disable", "after_unit": "hour"},
+            "sched_errors": sched_errors or [],
+            "sched_min": _local_minute(datetime.now(UTC), tz),
+            "sched_units": schedule.UNITS,
+            "sched_actions": schedule.ACTION_LABELS,
         },
         status_code=status,
     )
+
+
+def _local_minute(moment: datetime, tz: ZoneInfo | None) -> str:
+    """Значення для <input type="datetime-local"> у часовому поясі сервісу."""
+    local = moment.astimezone(tz) if tz else moment
+    return local.strftime("%Y-%m-%dT%H:%M")
 
 
 @router.get("/{host_id}")
@@ -329,12 +350,13 @@ def host_view(
     db: DbDep,
     user: UserDep,
     host_id: int,
+    settings: SettingsDep,
     n: list[str] = Query(default_factory=list),  # noqa: B008
 ) -> Response:
     h = db.get(Host, host_id)
     if h is None:
         return RedirectResponse("/hosts", status_code=303)
-    return _card(request, db, h, notices=n)
+    return _card(request, db, h, notices=n, tz=ZoneInfo(settings.timezone))
 
 
 async def _host_action(
@@ -404,6 +426,26 @@ async def host_purge(request: Request, db: DbDep, user: AdminDep, host_id: int) 
 @router.post("/{host_id}/sync")
 async def host_sync(request: Request, db: DbDep, user: AdminDep, host_id: int) -> Response:
     return await _host_action(request, db, user, host_id, "sync")
+
+
+@router.post("/{host_id}/schedule")
+async def host_schedule(
+    request: Request, db: DbDep, user: AdminDep, settings: SettingsDep, host_id: int
+) -> Response:
+    data = await form_dict(request)
+    verify_csrf(user, data.get("csrf_token"))
+    h = db.get(Host, host_id)
+    if h is None:
+        return RedirectResponse("/hosts", status_code=303)
+    tz = ZoneInfo(settings.timezone)
+    try:
+        form = schedule.parse_form(data, tz, datetime.now(UTC))
+        schedule.create(db, actor_of(request, user), host_id, form)
+    except ValidationFailed as exc:
+        db.rollback()
+        return _card(request, db, h, sched_values=data, sched_errors=exc.errors, tz=tz,
+                     status=400)  # fmt: skip
+    return RedirectResponse(f"/hosts/{host_id}?n={NOTICE_SCHEDULED}#schedule", status_code=303)
 
 
 @router.get("/{host_id}/router")

@@ -25,6 +25,9 @@
         {% if e.details and e.details.reason %}
           <span class="muted">· {{ reason_labels.get(e.details.reason, e.details.reason) }}</span>
         {% endif %}
+        {% if e.details and e.details.schedule_id and e.action in ("host.enable", "host.disable", "schedule.execute") %}
+          <span class="muted">· за розкладом ({{ e.details.scheduled_by }})</span>
+        {% endif %}
       </td>
       {% if show_object %}
       <td>

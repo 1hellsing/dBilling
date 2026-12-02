@@ -16,7 +16,7 @@ from dbilling.catalog.custom_fields import list_fields
 from dbilling.hosts import ipalloc
 from dbilling.hosts.refs import location_label, search_text_for, searchable_fields
 from dbilling.hosts.values import HOSTNAME_PATTERN, ip_num, normalize_mac, parse_custom
-from dbilling.models import CustomField, DhcpServer, Host, Isp, Room, Tariff
+from dbilling.models import CustomField, DhcpServer, Host, Isp, Room, ScheduledAction, Tariff
 from dbilling.sync.jobs import mark_pending, request_sync
 
 LABELS = {
@@ -345,7 +345,10 @@ def suggest_ip(
     return choice.ip, info, list(choice.details.get("router_warnings", []))
 
 
-def set_enabled(db: Session, actor: Actor, host_id: int, enabled: bool) -> Host:
+def set_enabled(
+    db: Session, actor: Actor, host_id: int, enabled: bool, *, extra: dict[str, Any] | None = None
+) -> Host:
+    """Увімкнути / вимкнути. extra — додатково в журнал (наприклад, запланована дія)."""
     h = get_host(db, host_id)
     if h.archived:
         raise ValidationFailed(["хост в архіві"])
@@ -355,8 +358,8 @@ def set_enabled(db: Session, actor: Actor, host_id: int, enabled: bool) -> Host:
         h.updated_at, h.updated_by = datetime.now(UTC), actor.username
         action = "host.enable" if enabled else "host.disable"
         record(db, actor, action, "host", h.id, h.hostname, before={"enabled": not enabled},
-               after={"enabled": enabled}, details=_host_details(h))  # fmt: skip
-        db.commit()
+               after={"enabled": enabled}, details=_host_details(h, **(extra or {})))  # fmt: skip
+    db.commit()
     return h
 
 
@@ -369,10 +372,25 @@ def archive_host(db: Session, actor: Actor, host_id: int) -> Host:
     h.deleted_at, h.deleted_by = now, actor.username
     h.updated_at, h.updated_by = now, actor.username
     _queue_sync(db, h, actor)
+    cancelled = _cancel_schedules(db, h, actor, now)
+    extra = {"cancelled_schedules": cancelled} if cancelled else {}
     record(db, actor, "host.delete", "host", h.id, h.hostname, before=host_snapshot(h),
-           details=_host_details(h))  # fmt: skip
+           details=_host_details(h, **extra))  # fmt: skip
     db.commit()
     return h
+
+
+def _cancel_schedules(db: Session, h: Host, actor: Actor, now: datetime) -> list[int]:
+    """Заплановані дії архівного хоста втрачають сенс — скасовуються разом з архівуванням."""
+    pending = db.scalars(
+        select(ScheduledAction).where(
+            ScheduledAction.host_id == h.id, ScheduledAction.status == "pending"
+        )
+    ).all()
+    for a in pending:
+        a.status, a.outcome = "cancelled", "хост перенесено в архів"
+        a.executed_at, a.executed_by = now, actor.username
+    return [a.id for a in pending]
 
 
 def restore_host(db: Session, actor: Actor, host_id: int, probe: ipalloc.Probe) -> SaveResult:

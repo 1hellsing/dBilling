@@ -133,6 +133,7 @@
         {% if h.archived %}<span class="badge">архів</span>
         {% elif h.enabled %}<span class="badge ok">увімк.</span>
         {% else %}<span class="badge fail">вимк.</span>{% endif %}
+        {% if h.id in scheduled_ids %}<a href="/hosts/{{ h.id }}#schedule" class="sched-mark" title="Є заплановані дії">⏱</a>{% endif %}
       </td>
       <td class="hostname"><a href="/hosts/{{ h.id }}"><strong>{{ h.hostname }}</strong></a></td>
       <td class="mono nowrap">{{ h.ip }}</td>

@@ -170,13 +170,14 @@ form.inline { display: inline; margin: 0; }
 
 /* --- форми --- */
 .form label { display: block; font-weight: 600; font-size: 13px; margin: 12px 0 4px; }
-.form input[type="text"], .form input[type="password"], .form select {
+.form input[type="text"], .form input[type="password"], .form input[type="datetime-local"], .form select {
   width: 100%; padding: 8px 10px; font: inherit;
   border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);
 }
 /* Однакова висота полів і списків (інакше select на піксель нижчий). */
 .form input[type="text"], .form input[type="password"], .form input[type="number"],
-.form input[type="date"], .form select, .form-row .field.no-label > .btn { height: 41px; }
+.form input[type="date"], .form input[type="datetime-local"], .form select,
+.form-row .field.no-label > .btn { height: 41px; }
 .form input:focus, .form select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .form .btn-primary { margin-top: 18px; }
 /* Поля в ряду вирівнюються за верхом: підказка під полем не зсуває його вгору.
@@ -345,7 +346,13 @@ a.sort:hover, a.sort.active { color: var(--accent); }
 .form textarea.plain { font: inherit; }
 table.grid.hosts td { vertical-align: middle; }
 /* Hostname — завжди одним рядком, трохи дрібнішим шрифтом. */
-table.grid.hosts td.hostname { white-space: nowrap; font-size: 14px; min-width: 160px; }
+table.grid td.hostname { white-space: nowrap; font-size: 14px; min-width: 160px; }
+/* Заплановані дії */
+table.grid.schedule td { vertical-align: middle; }
+.schedule-form { margin-top: 12px; }
+.input-with-button input.short { width: 90px; flex: none; }
+.input-with-button select { width: auto; }
+.sched-mark { margin-left: 4px; text-decoration: none; }
 .room-count { color: var(--muted); font-size: 12px; margin-left: 4px; }
 
 /* --- перемикач теми --- */

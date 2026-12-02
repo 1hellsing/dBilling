@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Заплановані дії — dBilling{% endblock %}
+{% block content %}
+<h1>Заплановані дії{% if host %}: <a href="/hosts/{{ host.id }}">{{ host.hostname }}</a>{% endif %}</h1>
+<p class="muted-block">
+  Увімкнення й вимкнення хостів за часом. Дії виконує фоновий процес від імені <span class="mono">scheduler</span>
+  (зазвичай протягом 10 секунд після настання часу), далі зміни йдуть на роутер звичайною синхронізацією.
+  Запланувати дію можна в картці хоста.
+</p>
+{% for e in errors %}<div class="alert error" role="alert">{{ e }}</div>{% endfor %}
+
+<form method="get" action="/schedule" class="form filters">
+  <div class="field">
+    <label for="status">Стан</label>
+    <select id="status" name="status">
+      {% for code, label in statuses.items() %}
+      <option value="{{ code }}" {% if status == code %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% if host %}<input type="hidden" name="host_id" value="{{ host.id }}">{% endif %}
+  <div class="field buttons">
+    <button type="submit" class="btn btn-primary">Показати</button>
+    {% if host %}<a class="btn" href="/schedule">Усі хости</a>{% endif %}
+  </div>
+</form>
+
+<p class="muted-block">Знайдено: {{ found.total }}</p>
+
+<table class="grid schedule">
+  <thead>
+    <tr><th>Стан</th><th>Коли</th><th>Дія</th><th>Хост</th><th>Примітка</th><th>Запланував</th><th>Результат</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for a in found.actions %}
+    <tr class="{{ 'inactive' if a.status == 'cancelled' }}">
+      <td>
+        {% if a.status == "pending" %}<span class="badge warn">очікує</span>
+        {% elif a.status == "done" %}<span class="badge ok">виконано</span>
+        {% elif a.status == "failed" %}<span class="badge fail">помилка</span>
+        {% else %}<span class="badge">скасовано</span>{% endif %}
+      </td>
+      <td class="nowrap">{{ a.run_at | dt }}</td>
+      <td>{% if a.action == "disable" %}вимкнути{% else %}увімкнути{% endif %}</td>
+      <td class="hostname"><a href="/hosts/{{ a.host_id }}">{{ a.host.hostname }}</a>{% if a.host.archived %} <span class="badge">архів</span>{% endif %}</td>
+      <td>{{ a.note }}</td>
+      <td>{{ a.created_by }} <span class="muted">{{ a.created_at | dt }}</span></td>
+      <td>
+        {% if a.outcome %}{{ a.outcome }}{% endif %}
+        {% if a.executed_at %}<span class="muted">{{ a.executed_at | dt }}{% if a.executed_by and a.executed_by != "scheduler" %} · {{ a.executed_by }}{% endif %}</span>{% endif %}
+      </td>
+      <td class="actions">
+        {% if user.is_admin and a.status == "pending" %}
+        <form method="post" action="/schedule/{{ a.id }}/cancel" class="inline" data-confirm="Скасувати заплановану дію для «{{ a.host.hostname }}»?">
+          {{ csrf(user) }}<button type="submit" class="btn btn-sm">Скасувати</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="empty">Дій не знайдено.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if found.pages > 1 %}
+<nav class="pager">
+  {% if found.page > 1 %}<a class="btn" href="/schedule?{{ page_qs }}&amp;page={{ found.page - 1 }}">← Назад</a>{% endif %}
+  <span>Сторінка {{ found.page }} з {{ found.pages }}</span>
+  {% if found.page < found.pages %}<a class="btn" href="/schedule?{{ page_qs }}&amp;page={{ found.page + 1 }}">Далі →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

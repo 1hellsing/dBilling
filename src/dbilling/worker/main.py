@@ -21,6 +21,7 @@ from dbilling import __version__, audit
 from dbilling.config import Settings
 from dbilling.crypto import SecretBox
 from dbilling.db import make_engine, make_session_factory
+from dbilling.hosts.schedule import run_due
 from dbilling.logship.pipeline import ExternalLogging
 from dbilling.models import WorkerHeartbeat
 from dbilling.routeros.client import RouterOsClient
@@ -31,6 +32,7 @@ log = logging.getLogger(__name__)
 
 WORKER_ID = "main"
 PURGE_INTERVAL_SEC = 3600.0
+SCHEDULE_CHECK_SEC = 10.0
 
 
 class Worker:
@@ -136,6 +138,8 @@ def run_worker(settings: Settings, shipper: ExternalLogging | None = None) -> No
 
     steps: list[tuple[str, Callable[[], object]]] = [
         ("audit_purge", purger.maybe_run),
+        # Заплановані дії — перед синхронізацією, щоб їхні зміни пішли на роутер у тому ж циклі.
+        ("schedule", Every(SCHEDULE_CHECK_SEC, lambda: run_due(session_factory))),
         ("sync", lambda: sync_due(session_factory, box, RouterOsClient)),
     ]
     if shipper is not None:

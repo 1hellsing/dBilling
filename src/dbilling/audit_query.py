@@ -36,6 +36,9 @@ ACTION_LABELS = {
     "sync.error": "Помилка синхронізації",
     "sync.restored": "Синхронізація відновилась",
     "sync.requested": "Запит синхронізації",
+    "schedule.create": "Заплановано дію",
+    "schedule.cancel": "Заплановану дію скасовано",
+    "schedule.execute": "Заплановану дію виконано",
 }
 
 REASON_LABELS = {

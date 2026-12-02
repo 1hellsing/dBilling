@@ -78,7 +78,7 @@ dBilling — внутрішній веб-сервіс, що замінює Ubill
 - `custom_field` — id, key, label, type (`text` | `number` | `date` | `select` | `bool`), options (для select), required, searchable, sort_order, active. Поле можна деактивувати, але не видалити, якщо в хостів є значення.
 
 ### Інше
-- `scheduled_action` — id, host_id, action (`enable` | `disable`), run_at, status (`pending` | `done` | `cancelled` | `failed`), created_by, created_at, executed_at, error.
+- `scheduled_action` — id, host_id (ON DELETE CASCADE), action (`enable` | `disable`), run_at, note, status (`pending` | `done` | `cancelled` | `failed`), created_by, created_at, executed_at, executed_by, outcome (результат або помилка).
 - `sync_job` — черга задач синхронізації (router_id, host_id або `full`, attempts, next_try_at, status).
 - `role_mapping` — group_dn, role (`admin` | `viewer`).
 - `session` — id, username, display_name, role, created_at, expires_at (= created_at + 12 год), last_seen_at, ip, revoked.
@@ -167,9 +167,10 @@ dBilling — внутрішній веб-сервіс, що замінює Ubill
 ## 6. Увімкнення / вимкнення і заплановані дії
 
 - Негайно: «Вимкнути» / «Увімкнути».
-- Заплановано: «Вимкнути о <дата/час>», «Вимкнути через <N хв/год/днів>», «Увімкнути о <дата/час>».
+- Заплановано: «Вимкнути» / «Увімкнути» о <дата/час> або через <N хв/год/днів>, з необов'язковою приміткою.
 - У хоста може бути кілька запланованих дій. Вони видні в картці хоста й у загальному списку, admin може їх скасувати.
-- Worker перевіряє дії щохвилини. Виконання логується від імені `scheduler` з посиланням на автора дії.
+- Worker перевіряє дії кожні 10 с. Виконання логується від імені `scheduler` з посиланням на автора дії (`details.scheduled_by`, `details.schedule_id`): зміна стану — `host.enable` / `host.disable`, без змін (хост уже в потрібному стані) — `schedule.execute`, помилка — `schedule.execute` з result=error.
+- Архівування хоста скасовує його заплановані дії; для архівного хоста дію запланувати не можна. Остаточне видалення хоста видаляє і його дії (у журналі вони лишаються).
 - Часовий пояс — налаштування (за замовчуванням `Europe/Kyiv`). У БД час зберігається в UTC.
 
 ## 7. Автентифікація і ролі

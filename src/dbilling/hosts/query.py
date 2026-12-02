@@ -7,7 +7,7 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, contains_eager
 
 from dbilling.hosts.values import search_terms
-from dbilling.models import Building, Floor, Host, Isp, Room, Tariff
+from dbilling.models import Building, Floor, Host, Isp, Room, ScheduledAction, Tariff
 
 PAGE_SIZE = 50
 
@@ -15,6 +15,7 @@ STATES = {
     "active": "усі, крім архіву",
     "enabled": "увімкнені",
     "disabled": "вимкнені",
+    "scheduled": "із запланованими діями",
     "archived": "архів",
     "all": "усі, з архівом",
 }
@@ -86,6 +87,11 @@ def _filtered(f: HostFilter) -> Select[Host]:
             stmt = stmt.where(Host.enabled.is_(True))
         elif f.state == "disabled":
             stmt = stmt.where(Host.enabled.is_(False))
+        elif f.state == "scheduled":
+            pending = select(ScheduledAction.id).where(
+                ScheduledAction.host_id == Host.id, ScheduledAction.status == "pending"
+            )
+            stmt = stmt.where(pending.exists())
     for column, value in (
         (Host.router_id, f.router_id),
         (Host.dhcp_server_id, f.dhcp_server_id),

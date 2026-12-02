@@ -76,6 +76,78 @@
   {% endif %}
 </table>
 
+<div class="page-head" id="schedule">
+  <h2>Заплановані дії</h2>
+  <a class="btn" href="/schedule?host_id={{ host.id }}&amp;status=all">Усі дії хоста</a>
+</div>
+{% for e in sched_errors %}<div class="alert error" role="alert">{{ e }}</div>{% endfor %}
+{% if schedules %}
+<table class="grid schedule">
+  <thead><tr><th>Коли</th><th>Дія</th><th>Примітка</th><th>Запланував</th><th></th></tr></thead>
+  <tbody>
+  {% for a in schedules %}
+    <tr>
+      <td class="nowrap">{{ a.run_at | dt }}</td>
+      <td>{% if a.action == "disable" %}<span class="badge fail">вимкнути</span>{% else %}<span class="badge ok">увімкнути</span>{% endif %}</td>
+      <td>{{ a.note }}</td>
+      <td>{{ a.created_by }} <span class="muted">{{ a.created_at | dt }}</span></td>
+      <td class="actions">
+        {% if user.is_admin %}
+        <form method="post" action="/schedule/{{ a.id }}/cancel" class="inline" data-confirm="Скасувати заплановану дію?">
+          {{ csrf(user) }}<input type="hidden" name="back" value="host">
+          <button type="submit" class="btn btn-sm">Скасувати</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted-block">Запланованих дій немає.</p>
+{% endif %}
+
+{% if user.is_admin and not host.archived %}
+<form method="post" action="/hosts/{{ host.id }}/schedule" class="form settings-form schedule-form">
+  {{ csrf(user) }}
+  <fieldset>
+    <legend>Запланувати</legend>
+    <div class="form-row">
+      <div class="field">
+        <label for="sched_action">Дія</label>
+        <select id="sched_action" name="action">
+          {% for code, label in sched_actions.items() %}
+          <option value="{{ code }}" {% if sched_v.action == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="sched_run_at">О (дата і час)</label>
+        <input id="sched_run_at" name="run_at" type="datetime-local" min="{{ sched_min }}" value="{{ sched_v.run_at or '' }}">
+      </div>
+      <div class="field">
+        <label for="sched_after">або через</label>
+        <div class="input-with-button">
+          <input id="sched_after" name="after_value" type="number" min="1" value="{{ sched_v.after_value or '' }}" class="short">
+          <select name="after_unit" aria-label="Одиниця часу">
+            {% for code, (label, _) in sched_units.items() %}
+            <option value="{{ code }}" {% if sched_v.after_unit == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="field grow">
+        <label for="sched_note">Примітка</label>
+        <input id="sched_note" name="note" type="text" maxlength="255" value="{{ sched_v.note or '' }}" placeholder="наприклад, відпустка до 15.12">
+      </div>
+      <div class="field no-label">
+        <button type="submit" class="btn btn-primary">Запланувати</button>
+      </div>
+    </div>
+  </fieldset>
+</form>
+{% endif %}
+
 <div class="page-head" id="history">
   <h2>Історія змін</h2>
   {% if history_total > history | length %}

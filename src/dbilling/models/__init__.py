@@ -14,6 +14,7 @@ from dbilling.models.catalog import (
     Tariff,
 )
 from dbilling.models.host import BINDING_MODES, SYNC_STATUSES, Host
+from dbilling.models.schedule import SCHEDULE_ACTIONS, SCHEDULE_STATUSES, ScheduledAction
 from dbilling.models.settings import AppSetting
 from dbilling.models.sync import SYNC_REASONS, SyncJob
 from dbilling.models.system import WorkerHeartbeat
@@ -25,6 +26,8 @@ __all__ = [
     "ROLES",
     "ROLE_ADMIN",
     "ROLE_VIEWER",
+    "SCHEDULE_ACTIONS",
+    "SCHEDULE_STATUSES",
     "SYNC_REASONS",
     "SYNC_STATUSES",
     "AppSetting",
@@ -39,6 +42,7 @@ __all__ = [
     "RoleMapping",
     "Room",
     "Router",
+    "ScheduledAction",
     "SyncJob",
     "Tariff",
     "UserSession",
