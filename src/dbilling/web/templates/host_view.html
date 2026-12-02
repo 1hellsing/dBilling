@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import errors_block, csrf, delete_button %}
 {% from "_audit.html" import audit_table %}
+{% from "_schedule.html" import action_badge %}
 {% block title %}{{ host.hostname }} — dBilling{% endblock %}
 {% block content %}
 <p><a href="/hosts">← Хости</a></p>
@@ -10,6 +11,7 @@
     {% if host.archived %}<span class="badge">архів</span>
     {% elif host.enabled %}<span class="badge ok">увімкнено</span>
     {% else %}<span class="badge fail">вимкнено</span>{% endif %}
+    {% if host.no_internet %}<span class="badge warn">без інтернету</span>{% endif %}
   </h1>
   {% if user.is_admin %}
   <div class="card-actions">
@@ -55,9 +57,16 @@
     <a href="/hosts?room_id={{ host.room_id }}">{{ host.room.name }}</a>
   </td></tr>
   <tr><th>Відповідальний</th><td>{{ host.owner_name }}</td></tr>
+  <tr><th>Вихід в інтернет</th><td>
+    {% if host.no_internet %}<span class="badge warn">заборонено</span>
+      <span class="muted">IP у списку <span class="mono">{{ host.router.no_internet_list_name }}</span> на роутері</span>
+    {% else %}дозволено{% endif %}
+  </td></tr>
   <tr><th>Профіль швидкості</th><td>{{ host.tariff.name }}
-    <span class="muted">{{ host.tariff.rate_down | rate }} до / {{ host.tariff.rate_up | rate }} від користувача</span></td></tr>
-  <tr><th>ISP</th><td>{% if host.isp %}{{ host.isp.name }} <span class="muted mono">{{ host.isp.routing_table }}</span>{% else %}основна таблиця маршрутизації{% endif %}</td></tr>
+    {% if host.no_internet %}<span class="muted">не застосовується — хост без інтернету</span>
+    {% else %}<span class="muted">{{ host.tariff.rate_down | rate }} до / {{ host.tariff.rate_up | rate }} від користувача</span>{% endif %}</td></tr>
+  <tr><th>ISP</th><td>{% if host.isp %}{{ host.isp.name }} <span class="muted mono">{{ host.isp.routing_table }}</span>{% else %}основна таблиця маршрутизації{% endif %}
+    {% if host.no_internet and host.isp %}<span class="muted">не застосовується — хост без інтернету</span>{% endif %}</td></tr>
   {% for f, value in custom %}
   <tr><th>{{ f.label }}{% if not f.active %} <span class="muted">(поле вимкнено)</span>{% endif %}</th><td>{{ value or "—" }}</td></tr>
   {% endfor %}
@@ -88,7 +97,7 @@
   {% for a in schedules %}
     <tr>
       <td class="nowrap">{{ a.run_at | dt }}</td>
-      <td>{% if a.action == "disable" %}<span class="badge fail">вимкнути</span>{% else %}<span class="badge ok">увімкнути</span>{% endif %}</td>
+      <td>{{ action_badge(a) }}</td>
       <td>{{ a.note }}</td>
       <td>{{ a.created_by }} <span class="muted">{{ a.created_at | dt }}</span></td>
       <td class="actions">
@@ -118,6 +127,15 @@
         <select id="sched_action" name="action">
           {% for code, label in sched_actions.items() %}
           <option value="{{ code }}" {% if sched_v.action == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field" data-show-if="sched_action=set_tariff">
+        <label for="sched_tariff">Новий профіль</label>
+        <select id="sched_tariff" name="tariff_id">
+          <option value="">— оберіть —</option>
+          {% for t in tariffs %}
+          <option value="{{ t.id }}" {% if sched_v.tariff_id | string == t.id | string %}selected{% endif %}>{{ t.name }} ({{ t.rate_down | ros_rate }}/{{ t.rate_up | ros_rate }}){% if t.id == host.tariff_id %} — поточний{% endif %}</option>
           {% endfor %}
         </select>
       </div>

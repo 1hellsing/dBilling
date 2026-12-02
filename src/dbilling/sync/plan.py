@@ -18,6 +18,7 @@ class RouterSpec:
     allow_list: str
     internal_list: str
     anchor_comment: str
+    no_internet_list: str = "NO-INTERNET-ACCESS"
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,7 @@ class HostSpec:
     interface: str
     tariff_id: int
     routing_table: str | None
+    no_internet: bool = False  # лише локальна мережа: без черги й ISP, у списку заборони
     sync_status: str = "pending"
     sync_rev: int = 0
     sync_error: str | None = None
@@ -113,7 +115,9 @@ def _pair(a: int, b: int) -> str:
     return f"{a}/{b}"
 
 
-def _host_objects(r: RouterSpec, h: HostSpec, t: TariffSpec, errors: list[str]) -> list[_Desired]:
+def _host_objects(
+    r: RouterSpec, h: HostSpec, t: TariffSpec | None, errors: list[str]
+) -> list[_Desired]:
     owner = Owner("host", h.id)
     comment = ros.host_comment(h.id, h.hostname)
     objs = [
@@ -133,8 +137,16 @@ def _host_objects(r: RouterSpec, h: HostSpec, t: TariffSpec, errors: list[str]) 
         }))  # fmt: skip
     else:
         errors.append(f"у DHCP-сервера «{h.server}» не задано інтерфейс — ARP не створюється")
+    if h.no_internet or t is None:
+        # Без виходу в інтернет: черга швидкості й маршрут через ISP не потрібні,
+        # інтернет блокує правило firewall роутера за цим списком.
+        objs.append(_Desired(ros.ADDRESS_LIST, owner, "noinet", h.hostname, {
+            "list": r.no_internet_list, "address": h.ip, "comment": comment,
+            "disabled": "false",
+        }))  # fmt: skip
+        return objs
     if r.queue_mode == "pcq":
-        if t.list_name in (r.allow_list, r.internal_list):
+        if t.list_name in (r.allow_list, r.internal_list, r.no_internet_list):
             errors.append(f"address-list профілю «{t.name}» збігається зі службовим списком")
         else:
             objs.append(_Desired(ros.ADDRESS_LIST, owner, "pcq", h.hostname, {
@@ -230,15 +242,13 @@ def _conflicts(r: RouterSpec, h: HostSpec, state: dict[str, list[dict[str, Any]]
             continue
         if item.get("address") == h.ip:
             found.append(_describe(ros.ARP, item))
+    lists = {r.allow_list, r.no_internet_list} if h.no_internet else {r.allow_list}
     for item in state.get(ros.ADDRESS_LIST, []):
         if ros.is_dynamic(item) or ros.owned_tag(ros.ADDRESS_LIST, item, r.allow_list):
             continue
-        if (
-            item.get("list") == r.allow_list
-            and ros.normalize("address", item.get("address")) == h.ip
-        ):
+        if item.get("list") in lists and ros.normalize("address", item.get("address")) == h.ip:
             found.append(_describe(ros.ADDRESS_LIST, item))
-    if r.queue_mode == "simple":
+    if r.queue_mode == "simple" and not h.no_internet:
         for item in state.get(ros.SIMPLE_QUEUE, []):
             if ros.is_dynamic(item) or ros.owned_tag(ros.SIMPLE_QUEUE, item, r.allow_list):
                 continue
@@ -273,8 +283,8 @@ def make_plan(
         labels[owner] = h.hostname
         if h.router_id != r.id or h.archived:
             continue
-        t = tariffs.get(h.tariff_id)
-        if t is None:
+        t = None if h.no_internet else tariffs.get(h.tariff_id)
+        if t is None and not h.no_internet:
             plan.add_error(owner, "профіль швидкості не знайдено")
             skip.add(owner)
             continue
@@ -293,7 +303,8 @@ def make_plan(
             desired[(d.path, d.owner, d.role)] = d
         for e in errors:
             plan.add_error(owner, e)
-        used_tariffs.add(t.id)
+        if t is not None:
+            used_tariffs.add(t.id)
 
     if r.queue_mode == "pcq":
         for tid in sorted(used_tariffs):
@@ -306,7 +317,7 @@ def make_plan(
     actual: dict[tuple[str, Owner, str], list[dict[str, Any]]] = defaultdict(list)
     for path in ros.PATHS:
         for item in state.get(path, []):
-            tag = ros.owned_tag(path, item, r.allow_list)
+            tag = ros.owned_tag(path, item, r.allow_list, r.no_internet_list)
             if tag is None:
                 continue
             labels.setdefault(tag.owner, tag.label)
@@ -379,14 +390,23 @@ def _dynamic_cleanup(d: _Desired, state: dict[str, list[dict[str, Any]]]) -> lis
     return ops
 
 
-def conntrack_targets(ops: list[Op], allow_list: str) -> list[tuple[Owner, str, str]]:
+def conntrack_targets(
+    ops: list[Op], allow_list: str, no_internet_list: str = ""
+) -> list[tuple[Owner, str, str]]:
     """IP, яким щойно закрили доступ: їхні з'єднання треба скинути (owner, label, ip).
 
-    Доступ закрито, якщо запис у списку доступу вимкнули або видалили.
+    Доступ закрито, якщо запис у списку доступу вимкнули або видалили, а інтернет —
+    якщо IP додали до списку заборони інтернету.
     """
     result: list[tuple[Owner, str, str]] = []
     for op in ops:
-        if op.path != ros.ADDRESS_LIST or op.error or op.action not in ("set", "remove"):
+        if op.path != ros.ADDRESS_LIST or op.error:
+            continue
+        if op.action == "add":
+            if no_internet_list and op.values.get("list") == no_internet_list:
+                result.append((op.owner, op.owner_label, op.values.get("address", "")))
+            continue
+        if op.action not in ("set", "remove"):
             continue
         item = op.actual or op.before
         if item.get("list") != allow_list or ros.normalize("disabled", item.get("disabled")):

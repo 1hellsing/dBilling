@@ -74,7 +74,7 @@ class Owner:
 @dataclass(frozen=True)
 class OwnedTag:
     owner: Owner
-    role: str  # lease, arp, allow, pcq, queue, isp, down, up, ...
+    role: str  # lease, arp, allow, noinet, pcq, queue, isp, down, up, ...
     label: str  # hostname / назва профілю з comment
 
 
@@ -82,7 +82,9 @@ def is_dynamic(item: dict[str, Any]) -> bool:
     return str(item.get("dynamic", "")).lower() in ("true", "yes")
 
 
-def owned_tag(path: str, item: dict[str, Any], allow_list: str) -> OwnedTag | None:
+def owned_tag(
+    path: str, item: dict[str, Any], allow_list: str, no_internet_list: str = ""
+) -> OwnedTag | None:
     """Чи наш це об'єкт і яку роль він виконує."""
     if is_dynamic(item):
         return None
@@ -98,7 +100,13 @@ def owned_tag(path: str, item: dict[str, Any], allow_list: str) -> OwnedTag | No
         elif is_isp:
             role = "unexpected"
         elif path == ADDRESS_LIST:
-            role = "allow" if item.get("list") == allow_list else "pcq"
+            listed = item.get("list")
+            if listed == allow_list:
+                role = "allow"
+            elif no_internet_list and listed == no_internet_list:
+                role = "noinet"
+            else:
+                role = "pcq"
         else:
             role = {LEASE: "lease", ARP: "arp", SIMPLE_QUEUE: "queue"}.get(path, "unexpected")
         return OwnedTag(owner, role, m[2])

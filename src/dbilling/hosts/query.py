@@ -16,6 +16,7 @@ STATES = {
     "enabled": "увімкнені",
     "disabled": "вимкнені",
     "scheduled": "із запланованими діями",
+    "no_internet": "без виходу в інтернет",
     "archived": "архів",
     "all": "усі, з архівом",
 }
@@ -92,6 +93,8 @@ def _filtered(f: HostFilter) -> Select[Host]:
                 ScheduledAction.host_id == Host.id, ScheduledAction.status == "pending"
             )
             stmt = stmt.where(pending.exists())
+        elif f.state == "no_internet":
+            stmt = stmt.where(Host.no_internet.is_(True))
     for column, value in (
         (Host.router_id, f.router_id),
         (Host.dhcp_server_id, f.dhcp_server_id),

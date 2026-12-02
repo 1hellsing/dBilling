@@ -148,6 +148,8 @@ class Router(Base):
     queue_mode: Mapped[str] = mapped_column(String(16), default="simple")
     allow_list_name: Mapped[str] = mapped_column(String(63), default="ALLOW")
     internal_list_name: Mapped[str] = mapped_column(String(63), default="internal_networks")
+    # Сюди dBilling додає IP хостів «без виходу в інтернет»; блокує їх правило firewall роутера.
+    no_internet_list_name: Mapped[str] = mapped_column(String(63), default="NO-INTERNET-ACCESS")
     mangle_anchor_comment: Mapped[str] = mapped_column(String(128), default="dbl:anchor")
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_check_at: Mapped[datetime | None] = mapped_column(UtcDateTime())

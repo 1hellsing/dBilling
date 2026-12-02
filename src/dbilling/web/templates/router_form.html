@@ -44,6 +44,10 @@
       {{ text("internal_list_name", "Список внутрішніх мереж", v.internal_list_name, "internal_networks", "лише читається, сервіс його не змінює") }}
     </div>
     <div class="form-row">
+      {{ text("no_internet_list_name", "Address-list без інтернету", v.no_internet_list_name, "NO-INTERNET-ACCESS",
+              "сюди додаються хости «без виходу в інтернет»; блокує їх ваше правило firewall") }}
+    </div>
+    <div class="form-row">
       {{ text("mangle_anchor_comment", "Comment правила-якоря в mangle", v.mangle_anchor_comment, "dbl:anchor",
               "правила dBilling ставляться одразу після нього") }}
     </div>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import errors_block, csrf, text %}
+{% from "_macros.html" import errors_block, csrf, text, checkbox %}
 {% block title %}{{ "Хост «%s»" % host.hostname if host else "Новий хост" }} — dBilling{% endblock %}
 {% block content %}
 <p><a href="{{ '/hosts/%d' % host.id if host else '/hosts' }}">← {{ host.hostname if host else "Хости" }}</a></p>
@@ -112,6 +112,13 @@
           <option value="{{ t.id }}" {% if v.tariff_id | string == t.id | string %}selected{% endif %}>{{ t.name }} ({{ t.rate_down | ros_rate }}/{{ t.rate_up | ros_rate }})</option>
           {% endfor %}
         </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="field grow">
+        {{ checkbox("no_internet", "Без виходу в інтернет", v.no_internet) }}
+        <span class="hint">для принтерів, камер тощо: на роутері IP додається в address-list заборони інтернету
+          (типово <span class="mono">NO-INTERNET-ACCESS</span>), черга швидкості й маршрут через ISP не створюються</span>
       </div>
     </div>
   </fieldset>

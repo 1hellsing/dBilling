@@ -69,6 +69,9 @@ class Host(Base):
     notes: Mapped[str] = mapped_column(Text, default="")
     custom: Mapped[dict[str, Any]] = mapped_column(JsonDoc, default=dict)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Пристрій лише для локальної мережі (принтер, камера): без черги швидкості й ISP,
+    # IP додається в address-list заборони інтернету роутера.
+    no_internet: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Option 82 — закладка на майбутнє, поки лише "mac".
     binding_mode: Mapped[str] = mapped_column(String(16), default="mac")

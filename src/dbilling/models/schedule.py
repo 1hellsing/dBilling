@@ -1,4 +1,4 @@
-"""Заплановані дії з хостами: увімкнути / вимкнути в заданий час."""
+"""Заплановані дії з хостами: увімкнути, вимкнути, змінити швидкість у заданий час."""
 
 from datetime import datetime
 
@@ -6,9 +6,10 @@ from sqlalchemy import CheckConstraint, ForeignKey, Identity, Index, Integer, St
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from dbilling.models.base import Base, UtcDateTime
+from dbilling.models.catalog import Tariff
 from dbilling.models.host import Host
 
-SCHEDULE_ACTIONS = ("enable", "disable")
+SCHEDULE_ACTIONS = ("enable", "disable", "set_tariff")
 SCHEDULE_STATUSES = ("pending", "done", "cancelled", "failed")
 
 
@@ -21,7 +22,7 @@ class ScheduledAction(Base):
 
     __tablename__ = "scheduled_action"
     __table_args__ = (
-        CheckConstraint("action IN ('enable', 'disable')", name="action_allowed"),
+        CheckConstraint("action IN ('enable', 'disable', 'set_tariff')", name="action_allowed"),
         CheckConstraint(
             "status IN ('pending', 'done', 'cancelled', 'failed')", name="status_allowed"
         ),
@@ -31,6 +32,11 @@ class ScheduledAction(Base):
     id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
     host_id: Mapped[int] = mapped_column(ForeignKey("host.id", ondelete="CASCADE"), index=True)
     action: Mapped[str] = mapped_column(String(16))
+    # Для set_tariff — новий профіль швидкості. Профіль з очікуваними діями видалити
+    # не можна; у виконаних і скасованих посилання обнуляється.
+    tariff_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tariff.id", ondelete="SET NULL"), index=True
+    )
     run_at: Mapped[datetime] = mapped_column(UtcDateTime())
     note: Mapped[str] = mapped_column(String(255), default="")
     status: Mapped[str] = mapped_column(String(16), default="pending")
@@ -42,3 +48,4 @@ class ScheduledAction(Base):
     outcome: Mapped[str | None] = mapped_column(Text)
 
     host: Mapped[Host] = relationship()
+    tariff: Mapped[Tariff | None] = relationship()

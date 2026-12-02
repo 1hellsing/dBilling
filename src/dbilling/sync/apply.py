@@ -111,11 +111,13 @@ def conntrack_script(ip: str) -> str:
     return f'/ip firewall connection remove [find where src-address~"{rx}" or dst-address~"{rx}"]'
 
 
-def drop_connections(client: RouterOsClient, ops: list[Op], allow_list: str) -> list[Op]:
+def drop_connections(
+    client: RouterOsClient, ops: list[Op], allow_list: str, no_internet_list: str = ""
+) -> list[Op]:
     """Скидає відкриті з'єднання хостів, яким закрили доступ (помилка — не критична)."""
     result: list[Op] = []
     seen: set[str] = set()
-    for owner, label, ip in conntrack_targets(ops, allow_list):
+    for owner, label, ip in conntrack_targets(ops, allow_list, no_internet_list):
         if not ip or ip in seen:
             continue
         seen.add(ip)

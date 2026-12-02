@@ -28,7 +28,8 @@
   <tr><th>Користувач</th><td class="mono">{{ router.username }}</td></tr>
   <tr><th>Режим швидкості</th><td>{{ queue_mode_labels.get(router.queue_mode) }}</td></tr>
   <tr><th>Списки</th><td>доступ: <span class="mono">{{ router.allow_list_name }}</span>,
-    внутрішні мережі: <span class="mono">{{ router.internal_list_name }}</span></td></tr>
+    внутрішні мережі: <span class="mono">{{ router.internal_list_name }}</span>,
+    без інтернету: <span class="mono">{{ router.no_internet_list_name }}</span></td></tr>
   <tr><th>Якір mangle</th><td class="mono">{{ router.mangle_anchor_comment }}</td></tr>
   <tr><th>Інформація</th><td>
     {% if not router.enabled %}<span class="badge warn">вимкнено</span>{% endif %}

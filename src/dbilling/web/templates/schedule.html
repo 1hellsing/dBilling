@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf %}
+{% from "_schedule.html" import action_badge %}
 {% block title %}Заплановані дії — dBilling{% endblock %}
 {% block content %}
 <h1>Заплановані дії{% if host %}: <a href="/hosts/{{ host.id }}">{{ host.hostname }}</a>{% endif %}</h1>
 <p class="muted-block">
-  Увімкнення й вимкнення хостів за часом. Дії виконує фоновий процес від імені <span class="mono">scheduler</span>
+  Увімкнення, вимкнення і зміна швидкості хостів за часом. Дії виконує фоновий процес від імені <span class="mono">scheduler</span>
   (зазвичай протягом 10 секунд після настання часу), далі зміни йдуть на роутер звичайною синхронізацією.
   Запланувати дію можна в картці хоста.
 </p>
@@ -42,7 +43,7 @@
         {% else %}<span class="badge">скасовано</span>{% endif %}
       </td>
       <td class="nowrap">{{ a.run_at | dt }}</td>
-      <td>{% if a.action == "disable" %}вимкнути{% else %}увімкнути{% endif %}</td>
+      <td>{{ action_badge(a) }}</td>
       <td class="hostname"><a href="/hosts/{{ a.host_id }}">{{ a.host.hostname }}</a>{% if a.host.archived %} <span class="badge">архів</span>{% endif %}</td>
       <td>{{ a.note }}</td>
       <td>{{ a.created_by }} <span class="muted">{{ a.created_at | dt }}</span></td>

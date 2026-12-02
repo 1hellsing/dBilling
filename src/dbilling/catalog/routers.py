@@ -50,6 +50,7 @@ _SYNC_FIELDS = {
     "queue_mode",
     "allow_list_name",
     "internal_list_name",
+    "no_internet_list_name",
     "mangle_anchor_comment",
     "enabled",
 }
@@ -63,6 +64,7 @@ ROUTER_LABELS = {
     "queue_mode": "Режим швидкості",
     "allow_list_name": "Address-list доступу",
     "internal_list_name": "Список внутрішніх мереж",
+    "no_internet_list_name": "Address-list без інтернету",
     "mangle_anchor_comment": "Comment правила-якоря",
 }
 DHCP_LABELS = {
@@ -96,6 +98,7 @@ class RouterForm(BaseModel):
     queue_mode: Literal["simple", "pcq"] = "simple"
     allow_list_name: str = Field(default="ALLOW", pattern=LIST_NAME_PATTERN)
     internal_list_name: str = Field(default="internal_networks", pattern=LIST_NAME_PATTERN)
+    no_internet_list_name: str = Field(default="NO-INTERNET-ACCESS", pattern=LIST_NAME_PATTERN)
     mangle_anchor_comment: str = Field(default="dbl:anchor", min_length=1, max_length=128)
     enabled: bool = True
 
@@ -122,6 +125,13 @@ class RouterForm(BaseModel):
         if any(c in value for c in '"\\\n\r'):
             raise ValueError("без лапок, \\ і переносів рядка")
         return value
+
+    @model_validator(mode="after")
+    def _distinct_lists(self) -> Self:
+        names = (self.allow_list_name, self.internal_list_name, self.no_internet_list_name)
+        if len(set(names)) != len(names):
+            raise ValueError("списки доступу, внутрішніх мереж і без інтернету мають різнитися")
+        return self
 
 
 def list_routers(db: Session) -> Sequence[Router]:

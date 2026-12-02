@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from dbilling.catalog import tariffs
 from dbilling.catalog.common import ValidationFailed
 from dbilling.hosts import schedule, service
 from dbilling.models import AuditEvent, Host, ScheduledAction, SyncJob
@@ -274,3 +275,77 @@ def test_viewer_sees_but_cannot_schedule(client: TestClient, db: Session, world:
     token = csrf_from(card.text)
     assert client.post(f"/schedule/{a.id}/cancel", data={"csrf_token": token}).status_code == 403
     assert client.post(f"/hosts/{h.id}/schedule", data={"csrf_token": token}).status_code == 403
+
+
+# --- зміна швидкості ---
+
+
+def test_parse_set_tariff_needs_tariff() -> None:
+    data = {"action": "set_tariff", "after_value": "1", "after_unit": "hour"}
+    with pytest.raises(ValidationFailed) as exc:
+        schedule.parse_form(data, KYIV, NOW)
+    assert exc.value.errors == ["оберіть новий профіль швидкості"]
+    form = schedule.parse_form({**data, "tariff_id": "5"}, KYIV, NOW)
+    assert (form.action, form.tariff_id) == ("set_tariff", 5)
+    # Для увімкнення профіль ігнорується.
+    assert (
+        schedule.parse_form({**data, "action": "enable", "tariff_id": "5"}, KYIV, NOW).tariff_id
+        is None
+    )
+
+
+def test_run_due_sets_tariff(db: Session, db_factory: sessionmaker[Session], world: World) -> None:
+    h = _host(db, world)
+    db.execute(delete(SyncJob))
+    db.commit()
+    soon = datetime.now(UTC) + timedelta(minutes=1)
+    form = schedule.ScheduleForm("set_tariff", soon, "на час звіту", tariff_id=world.tariff2.id)
+    a = schedule.create(db, ACTOR, h.id, form)
+    (created,) = _events(db, "schedule.create")
+    assert created.details is not None
+    assert created.details["tariff"] == world.tariff2.name
+
+    # Профіль із запланованою зміною видалити не можна.
+    with pytest.raises(ValidationFailed) as exc:
+        tariffs.delete_tariff(db, ACTOR, world.tariff2.id)
+    assert "заплановано зміну швидкості" in exc.value.errors[0]
+
+    assert schedule.run_due(db_factory, soon + timedelta(minutes=1)) == 1
+    db.expire_all()
+    host = db.get(Host, h.id)
+    assert host is not None
+    assert host.tariff_id == world.tariff2.id
+    assert host.sync_status == "pending"
+    assert db.scalar(select(SyncJob)) is not None
+    done = _action(db, a.id)
+    assert done.status == "done"
+    assert done.outcome == f"Профіль швидкості змінено на «{world.tariff2.name}»"
+    (ev,) = _events(db, "host.update")[-1:]
+    assert ev.actor == "scheduler"
+    assert ev.after == {"tariff": world.tariff2.name}
+    assert ev.details is not None
+    assert ev.details["schedule_id"] == a.id
+
+    # Повторна така сама зміна — без змін.
+    again = schedule.create(db, ACTOR, h.id, form)
+    schedule.run_due(db_factory, soon + timedelta(minutes=2))
+    db.expire_all()
+    assert (_action(db, again.id).outcome or "").startswith("без змін")
+
+
+def test_web_schedule_tariff(client: TestClient, db: Session, world: World) -> None:
+    h = _host(db, world)
+    login_as(client, "ivan", "ivan-pass")
+    card = client.get(f"/hosts/{h.id}")
+    assert 'data-show-if="sched_action=set_tariff"' in card.text
+    assert "— поточний" in card.text
+    token = csrf_from(card.text)
+    base = {"csrf_token": token, "action": "set_tariff", "after_value": "1", "after_unit": "day"}
+    bad = client.post(f"/hosts/{h.id}/schedule", data=base)
+    assert bad.status_code == 400
+    assert "оберіть новий профіль швидкості" in bad.text
+    ok = client.post(f"/hosts/{h.id}/schedule", data={**base, "tariff_id": str(world.tariff2.id)})
+    assert ok.status_code == 303
+    card = client.get(ok.headers["location"]).text
+    assert ">швидкість</span> " + world.tariff2.name in card
+    assert world.tariff2.name in client.get("/schedule").text

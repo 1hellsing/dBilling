@@ -1,0 +1,7 @@
+{# Дія запланованого завдання: увімкнути / вимкнути / змінити швидкість. #}
+{% macro action_badge(a) %}
+  {%- if a.action == "disable" %}<span class="badge fail">вимкнути</span>
+  {%- elif a.action == "enable" %}<span class="badge ok">увімкнути</span>
+  {%- else %}<span class="badge">швидкість</span> {% if a.tariff %}{{ a.tariff.name }}{% else %}<span class="muted">профіль видалено</span>{% endif %}
+  {%- endif %}
+{%- endmacro %}

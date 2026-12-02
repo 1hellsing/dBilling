@@ -154,6 +154,7 @@ def _form_values(h: Host | None, db: Session) -> dict[str, Any]:
         "owner_name": h.owner_name,
         "tariff_id": h.tariff_id,
         "isp_id": h.isp_id or "",
+        "no_internet": h.no_internet,
         "notes": h.notes,
     }
     values.update({CUSTOM_PREFIX + f.key: form_custom(f, h.custom.get(f.key)) for f in fields})
@@ -216,7 +217,7 @@ async def _save(
     factory: ClientFactoryDep,
     host: Host | None,
 ) -> Response:
-    data = await form_dict(request)
+    data = await form_dict(request, ("no_internet",))
     verify_csrf(user, data.get("csrf_token"))
     if data.get("op") == "macs":
         return _form(request, db, data, host, macs=unknown.find_unknown(db, box, factory))
@@ -333,6 +334,7 @@ def _card(
             "sched_min": _local_minute(datetime.now(UTC), tz),
             "sched_units": schedule.UNITS,
             "sched_actions": schedule.ACTION_LABELS,
+            "tariffs": tariffs.list_tariffs(db),
         },
         status_code=status,
     )

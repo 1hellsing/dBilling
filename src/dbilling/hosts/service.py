@@ -28,6 +28,7 @@ LABELS = {
     "owner_name": "Відповідальний (ПІБ)",
     "tariff_id": "Профіль швидкості",
     "isp_id": "ISP",
+    "no_internet": "Без виходу в інтернет",
     "notes": "Примітки",
 }
 
@@ -37,7 +38,9 @@ NOTICE_ROUTER_WARN = "router_warn"
 NOTICE_IP_CHANGED = "ip_changed"
 
 # Зміна цих полів потребує синхронізації з роутером.
-_ROUTER_FIELDS = ("hostname", "mac", "ip", "dhcp_server", "tariff", "isp", "enabled")
+_ROUTER_FIELDS = (
+    "hostname", "mac", "ip", "dhcp_server", "tariff", "isp", "no_internet", "enabled",
+)  # fmt: skip
 
 
 class HostForm(BaseModel):
@@ -51,6 +54,7 @@ class HostForm(BaseModel):
     owner_name: str = Field(min_length=1, max_length=255)
     tariff_id: int
     isp_id: int | None = None
+    no_internet: bool = False
     notes: str = Field(default="", max_length=4000)
 
     @field_validator("mac")
@@ -99,6 +103,7 @@ def host_snapshot(h: Host) -> dict[str, Any]:
         "owner_name": h.owner_name,
         "tariff": h.tariff.name,
         "isp": h.isp.name if h.isp else "",
+        "no_internet": h.no_internet,
         "notes": h.notes,
         "custom": dict(h.custom),
         "enabled": h.enabled,
@@ -252,6 +257,7 @@ def _apply(h: Host, form: HostForm, refs: _Refs, custom: dict[str, Any], ip: str
     h.owner_name = form.owner_name
     h.tariff = refs.tariff
     h.isp = refs.isp
+    h.no_internet = form.no_internet
     h.notes = form.notes
     h.custom = custom
 
@@ -343,6 +349,28 @@ def suggest_ip(
             f"({choice.details.get('router_check', '')}); IP перевірено лише за базою."
         )
     return choice.ip, info, list(choice.details.get("router_warnings", []))
+
+
+def set_tariff(
+    db: Session, actor: Actor, host_id: int, tariff_id: int, *, extra: dict[str, Any] | None = None
+) -> bool:
+    """Змінити профіль швидкості (запланована дія). False — профіль уже такий."""
+    h = get_host(db, host_id)
+    if h.archived:
+        raise ValidationFailed(["хост в архіві"])
+    tariff = db.get(Tariff, tariff_id)
+    if tariff is None:
+        raise ValidationFailed(["профіль швидкості не знайдено"])
+    if h.tariff_id == tariff.id:
+        return False
+    old = h.tariff.name
+    h.tariff = tariff
+    h.search_text = search_text_for(h, searchable_fields(db))
+    h.updated_at, h.updated_by = datetime.now(UTC), actor.username
+    _queue_sync(db, h, actor)
+    record(db, actor, "host.update", "host", h.id, h.hostname, before={"tariff": old},
+           after={"tariff": tariff.name}, details=_host_details(h, **(extra or {})))  # fmt: skip
+    return True
 
 
 def set_enabled(

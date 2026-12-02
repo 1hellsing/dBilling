@@ -17,7 +17,7 @@ from dbilling.catalog.common import (
     snapshot,
 )
 from dbilling.hosts import refs
-from dbilling.models import Host, Tariff
+from dbilling.models import Host, ScheduledAction, Tariff
 from dbilling.rates import format_rate, parse_rate
 from dbilling.sync.jobs import mark_hosts_pending
 
@@ -178,6 +178,15 @@ def delete_tariff(db: Session, actor: Actor, tariff_id: int) -> None:
     if t is None:
         raise ValidationFailed(["профіль не знайдено"])
     refs.ensure_unused(db, Host.tariff_id == t.id)
+    pending = db.scalar(
+        select(ScheduledAction.id).where(
+            ScheduledAction.tariff_id == t.id, ScheduledAction.status == "pending"
+        )
+    )
+    if pending is not None:
+        raise ValidationFailed(
+            ["неможливо видалити: на цей профіль заплановано зміну швидкості — спершу скасуйте її"]
+        )
     record(db, actor, "tariff.delete", "tariff", t.id, t.name, before=snapshot(t))
     db.delete(t)
     try:

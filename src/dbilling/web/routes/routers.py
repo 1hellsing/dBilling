@@ -99,6 +99,7 @@ def router_new(request: Request, user: AdminDep) -> Response:
         "queue_mode": "simple",
         "allow_list_name": "ALLOW",
         "internal_list_name": "internal_networks",
+        "no_internet_list_name": "NO-INTERNET-ACCESS",
         "mangle_anchor_comment": "dbl:anchor",
         "enabled": True,
     }

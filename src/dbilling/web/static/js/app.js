@@ -59,6 +59,22 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 });
 
+// Поле, потрібне лише для певного вибору: <div data-show-if="id=значення">.
+function updateShowIf(el) {
+  var parts = el.getAttribute("data-show-if").split("=");
+  var source = document.getElementById(parts[0]);
+  var show = !source || source.value === parts[1];
+  el.hidden = !show;
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+  Array.prototype.forEach.call(document.querySelectorAll("[data-show-if]"), function (el) {
+    var source = document.getElementById(el.getAttribute("data-show-if").split("=")[0]);
+    if (source) source.addEventListener("change", function () { updateShowIf(el); });
+    updateShowIf(el);
+  });
+});
+
 // «Хости без IP»: клік по MAC підставляє його (і DHCP-сервер) у форму без перезавантаження.
 document.addEventListener("click", function (event) {
   var button = event.target.closest ? event.target.closest("button[data-pick-mac]") : null;

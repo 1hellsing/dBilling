@@ -140,7 +140,7 @@
       <td class="mono nowrap">{{ h.mac }}</td>
       <td>{{ h.room.floor.building.name }} / {{ h.room.floor.name }} / {{ h.room.name }}</td>
       <td>{{ h.owner_name }}</td>
-      <td class="nowrap">{{ h.tariff.name }}</td>
+      <td class="nowrap">{% if h.no_internet %}<span class="badge warn" title="профіль: {{ h.tariff.name }}">без інтернету</span>{% else %}{{ h.tariff.name }}{% endif %}</td>
       <td>{{ h.isp.name if h.isp else "—" }}</td>
       <td>
         {% if h.sync_status == "ok" %}<span class="badge ok" title="{{ h.synced_at | dt }}">OK</span>

@@ -63,6 +63,7 @@ def load_snapshot(db: Session, router_id: int, box: SecretBox) -> Snapshot | Non
         allow_list=r.allow_list_name,
         internal_list=r.internal_list_name,
         anchor_comment=r.mangle_anchor_comment,
+        no_internet_list=r.no_internet_list_name,
     )
     rows = db.execute(
         select(Host, DhcpServer.ros_name, DhcpServer.interface, Isp.routing_table)
@@ -82,6 +83,7 @@ def load_snapshot(db: Session, router_id: int, box: SecretBox) -> Snapshot | Non
             interface=interface,
             tariff_id=h.tariff_id,
             routing_table=table,
+            no_internet=h.no_internet,
             sync_status=h.sync_status,
             sync_rev=h.sync_rev,
             sync_error=h.sync_error,
@@ -146,7 +148,9 @@ def sync_router(
         extra += apply.order_mangle(
             client, plan, snap.router.allow_list, snap.router.anchor_comment
         )
-        extra += apply.drop_connections(client, plan.ops, snap.router.allow_list)
+        extra += apply.drop_connections(
+            client, plan.ops, snap.router.allow_list, snap.router.no_internet_list
+        )
     except RouterError as exc:
         failure = str(exc)
     except Exception as exc:

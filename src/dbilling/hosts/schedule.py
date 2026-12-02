@@ -1,4 +1,4 @@
-"""Заплановані дії: створення, скасування, виконання worker'ом.
+"""Заплановані дії (увімкнути, вимкнути, змінити швидкість): створення, скасування, виконання.
 
 Час із форми — місцевий (часовий пояс із налаштувань), у БД — UTC.
 Виконання логується від імені `scheduler` з посиланням на автора дії.
@@ -15,13 +15,17 @@ from sqlalchemy.orm import Session, joinedload, sessionmaker
 
 from dbilling.catalog.common import Actor, ValidationFailed, record
 from dbilling.hosts import service
-from dbilling.models import Host, ScheduledAction
+from dbilling.models import Host, ScheduledAction, Tariff
 
 log = logging.getLogger(__name__)
 
 SCHEDULER = Actor(username="scheduler", role=None, ip=None)
 
-ACTION_LABELS = {"disable": "Вимкнути", "enable": "Увімкнути"}
+ACTION_LABELS = {
+    "disable": "Вимкнути",
+    "enable": "Увімкнути",
+    "set_tariff": "Змінити швидкість",
+}
 STATUS_LABELS = {
     "pending": "очікує",
     "done": "виконано",
@@ -38,14 +42,22 @@ class ScheduleForm:
     action: str
     run_at: datetime  # UTC
     note: str
+    tariff_id: int | None = None  # для set_tariff
 
 
 def parse_form(data: dict[str, Any], tz: ZoneInfo, now: datetime) -> ScheduleForm:
     """Дата й час («о …») або відносний час («через N хв/год/днів») — щось одне."""
     errors: list[str] = []
     action = str(data.get("action", ""))
+    tariff_id: int | None = None
     if action not in ACTION_LABELS:
-        errors.append("оберіть дію: увімкнути чи вимкнути")
+        errors.append("оберіть дію")
+    elif action == "set_tariff":
+        text = str(data.get("tariff_id", "")).strip()
+        if text.isdigit():
+            tariff_id = int(text)
+        else:
+            errors.append("оберіть новий профіль швидкості")
     at_text = str(data.get("run_at", "")).strip()
     after_text = str(data.get("after_value", "")).strip()
     unit = str(data.get("after_unit", "hour"))
@@ -80,7 +92,9 @@ def parse_form(data: dict[str, Any], tz: ZoneInfo, now: datetime) -> ScheduleFor
             errors.append("не далі ніж на 5 років уперед")
     if errors or run_at is None:
         raise ValidationFailed(errors)
-    return ScheduleForm(action=action, run_at=run_at.replace(microsecond=0), note=note)
+    return ScheduleForm(
+        action=action, run_at=run_at.replace(microsecond=0), note=note, tariff_id=tariff_id
+    )
 
 
 def _details(a: ScheduledAction, **extra: Any) -> dict[str, Any]:
@@ -89,6 +103,7 @@ def _details(a: ScheduledAction, **extra: Any) -> dict[str, Any]:
         "action": a.action,
         "run_at": a.run_at.isoformat(),
         "scheduled_by": a.created_by,
+        **({"tariff": a.tariff.name} if a.tariff else {}),
         **({"note": a.note} if a.note else {}),
         **extra,
     }
@@ -98,9 +113,15 @@ def create(db: Session, actor: Actor, host_id: int, form: ScheduleForm) -> Sched
     h = service.get_host(db, host_id)
     if h.archived:
         raise ValidationFailed(["хост в архіві — спершу відновіть його"])
+    tariff = None
+    if form.action == "set_tariff":
+        tariff = db.get(Tariff, form.tariff_id) if form.tariff_id else None
+        if tariff is None:
+            raise ValidationFailed(["профіль швидкості не знайдено"])
     a = ScheduledAction(
         host_id=h.id,
         action=form.action,
+        tariff=tariff,
         run_at=form.run_at,
         note=form.note,
         status="pending",
@@ -193,6 +214,8 @@ def _execute(db: Session, a: ScheduledAction) -> None:
         record(db, SCHEDULER, "schedule.cancel", "host", h.id, h.hostname,
                details=_details(a, reason="хост в архіві"))  # fmt: skip
         db.commit()
+    elif a.action == "set_tariff":
+        _execute_tariff(db, a, h)
     elif h.enabled == target:
         state = "увімкнений" if target else "вимкнений"
         _finish(a, "done", SCHEDULER.username, f"без змін: хост уже {state}")
@@ -203,6 +226,26 @@ def _execute(db: Session, a: ScheduledAction) -> None:
         _finish(a, "done", SCHEDULER.username, "Хост увімкнено" if target else "Хост вимкнено")
         # set_enabled пише host.enable / host.disable і комітить разом зі статусом дії.
         service.set_enabled(db, SCHEDULER, h.id, target, extra=_details(a))
+
+
+def _execute_tariff(db: Session, a: ScheduledAction, h: Host) -> None:
+    if a.tariff is None:
+        error = "профіль швидкості видалено"
+        _finish(a, "failed", SCHEDULER.username, error)
+        record(db, SCHEDULER, "schedule.execute", "host", h.id, h.hostname,
+               details=_details(a), result="error", error=error)  # fmt: skip
+        db.commit()
+        return
+    name = a.tariff.name
+    # set_tariff пише host.update; статус дії комітиться в тій самій транзакції.
+    changed = service.set_tariff(db, SCHEDULER, h.id, a.tariff.id, extra=_details(a))
+    if changed:
+        _finish(a, "done", SCHEDULER.username, f"Профіль швидкості змінено на «{name}»")
+    else:
+        _finish(a, "done", SCHEDULER.username, f"без змін: у хоста вже профіль «{name}»")
+        record(db, SCHEDULER, "schedule.execute", "host", h.id, h.hostname,
+               details=_details(a, changed=False))  # fmt: skip
+    db.commit()
 
 
 def run_due(session_factory: sessionmaker[Session], now: datetime | None = None) -> int:
