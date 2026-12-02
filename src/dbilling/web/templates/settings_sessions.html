@@ -1,25 +1,27 @@
 {% extends "base.html" %}
 {% block title %}Сесії — dBilling{% endblock %}
 {% block content %}
-<h1>Активні сесії</h1>
-<table class="grid">
+<h1>Сесії</h1>
+
+<h2>Активні</h2>
+<table class="grid sessions">
   <thead>
     <tr><th>Користувач</th><th>Роль</th><th>IP</th><th>Вхід</th><th>Активність</th><th>Діє до</th><th></th></tr>
   </thead>
   <tbody>
   {% for s in sessions %}
     <tr>
-      <td>{{ s.display_name }}<br><span class="muted">{{ s.username }}{% if s.auth_source == "local" %} · локальний{% endif %}</span></td>
+      <td>{{ s.display_name }} <span class="muted">{{ s.username }}{% if s.auth_source == "local" %} · локальний{% endif %}</span></td>
       <td>{{ role_labels.get(s.role, s.role) }}</td>
       <td class="mono">{{ s.ip or "" }}</td>
-      <td>{{ s.created_at | dt }}</td>
-      <td>{{ s.last_seen_at | dt }}</td>
-      <td>{{ s.expires_at | dt }}</td>
+      <td class="nowrap">{{ s.created_at | dt }}</td>
+      <td class="nowrap">{{ s.last_seen_at | dt }}</td>
+      <td class="nowrap">{{ s.expires_at | dt }}</td>
       <td class="actions">
         {% if s.id == current_id %}<span class="badge ok">ваша</span>{% endif %}
         <form method="post" action="/settings/sessions/{{ s.id }}/revoke" class="inline">
           <input type="hidden" name="csrf_token" value="{{ user.csrf_token }}">
-          <button type="submit" class="btn btn-danger">Завершити</button>
+          <button type="submit" class="btn btn-danger btn-sm">Завершити</button>
         </form>
       </td>
     </tr>
@@ -28,4 +30,41 @@
   {% endfor %}
   </tbody>
 </table>
+
+<div class="page-head" id="past">
+  <h2>Минулі</h2>
+  <span class="muted">усього: {{ past.total }}</span>
+</div>
+<table class="grid sessions">
+  <thead>
+    <tr><th>Користувач</th><th>Роль</th><th>IP</th><th>Вхід</th><th>Остання активність</th><th>Завершено</th><th>Як</th></tr>
+  </thead>
+  <tbody>
+  {% for s in past.sessions %}
+    <tr>
+      <td>{{ s.display_name }} <span class="muted">{{ s.username }}{% if s.auth_source == "local" %} · локальний{% endif %}</span></td>
+      <td>{{ role_labels.get(s.role, s.role) }}</td>
+      <td class="mono">{{ s.ip or "" }}</td>
+      <td class="nowrap">{{ s.created_at | dt }}</td>
+      <td class="nowrap">{{ s.last_seen_at | dt }}</td>
+      <td class="nowrap">{{ (s.revoked_at or s.expires_at) | dt }}</td>
+      <td>
+        {% if s.revoked_reason == "logout" %}вихід
+        {% elif s.revoked_reason == "revoked" %}завершено адміністратором{% if s.revoked_by %} <span class="muted">{{ s.revoked_by }}</span>{% endif %}
+        {% else %}закінчився час{% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="empty">Минулих сесій ще немає.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if past.pages > 1 %}
+<nav class="pager">
+  {% if past.page > 1 %}<a class="btn" href="/settings/sessions?page={{ past.page - 1 }}#past">← Новіші</a>{% endif %}
+  <span>Сторінка {{ past.page }} з {{ past.pages }}</span>
+  {% if past.page < past.pages %}<a class="btn" href="/settings/sessions?page={{ past.page + 1 }}#past">Старіші →</a>{% endif %}
+</nav>
+{% endif %}
 {% endblock %}

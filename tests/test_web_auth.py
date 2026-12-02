@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from dbilling.auth.service import SESSION_COOKIE
+from dbilling.auth.service import SESSION_COOKIE, past_sessions
 from dbilling.config import Settings
 from dbilling.models import AuditEvent, RoleMapping, UserSession
 from dbilling.web.app import create_app
@@ -212,3 +212,20 @@ def test_admin_revokes_other_session(
     )
     assert response.status_code == 303
     assert other.get("/").status_code == 303
+
+    # Завершена сесія — у «Минулих», активною лишається лише своя.
+    page = client.get("/settings/sessions")
+    active, past = page.text.split("<h2>Минулі</h2>")
+    assert "Олена Переглядач" not in active
+    assert "Олена Переглядач" in past
+    assert "завершено адміністратором" in past
+    assert "ivan" in past.split("завершено адміністратором")[1][:200]
+
+    # Сесія, у якої минув час (без явного завершення), теж минула.
+    with db_factory() as db:
+        mine = db.scalar(select(UserSession).where(UserSession.username == "ivan"))
+        assert mine is not None
+        later = mine.expires_at + timedelta(minutes=1)
+        found = past_sessions(db, now=later)
+        assert found.total == 2
+        assert {x.username for x in found.sessions} == {"ivan", "olena"}

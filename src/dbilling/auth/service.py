@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from dbilling import audit
@@ -235,6 +235,35 @@ def active_sessions(db: Session, now: datetime | None = None) -> list[UserSessio
         .order_by(UserSession.created_at.desc())
     )
     return list(db.scalars(stmt))
+
+
+PAST_PAGE_SIZE = 50
+
+
+@dataclass(frozen=True)
+class PastSessions:
+    sessions: list[UserSession]
+    total: int
+    page: int
+    pages: int
+
+
+def past_sessions(db: Session, page: int = 1, now: datetime | None = None) -> PastSessions:
+    """Завершені сесії (вихід, завершення адміністратором, закінчився час) — новіші першими."""
+    now = now or datetime.now(UTC)
+    where = or_(UserSession.revoked_at.is_not(None), UserSession.expires_at <= now)
+    total = db.scalar(select(func.count()).select_from(UserSession).where(where)) or 0
+    pages = max(1, (total + PAST_PAGE_SIZE - 1) // PAST_PAGE_SIZE)
+    page = min(max(1, page), pages)
+    ended = func.coalesce(UserSession.revoked_at, UserSession.expires_at)
+    stmt = (
+        select(UserSession)
+        .where(where)
+        .order_by(ended.desc(), UserSession.created_at.desc())
+        .offset((page - 1) * PAST_PAGE_SIZE)
+        .limit(PAST_PAGE_SIZE)
+    )
+    return PastSessions(list(db.scalars(stmt)), total, page, pages)
 
 
 def revoke_session(

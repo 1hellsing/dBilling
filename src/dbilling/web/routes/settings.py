@@ -1,4 +1,4 @@
-"""Налаштування доступу: мапінг груп AD на ролі, активні сесії. Лише для адміністраторів."""
+"""Налаштування доступу: мапінг груп AD на ролі, сесії. Лише для адміністраторів."""
 
 from typing import Annotated
 
@@ -109,11 +109,15 @@ def roles_delete(
 
 
 @router.get("/sessions")
-def sessions_page(request: Request, db: DbDep, user: AdminDep) -> Response:
+def sessions_page(request: Request, db: DbDep, user: AdminDep, page: str = "1") -> Response:
     return render(
         request,
         "settings_sessions.html",
-        {"sessions": service.active_sessions(db), "current_id": user.session_id},
+        {
+            "sessions": service.active_sessions(db),
+            "past": service.past_sessions(db, int(page) if page.isdigit() else 1),
+            "current_id": user.session_id,
+        },
     )
 
 
