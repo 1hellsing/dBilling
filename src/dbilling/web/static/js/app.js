@@ -58,3 +58,36 @@ document.addEventListener("DOMContentLoaded", function () {
     filterSelect(child);
   });
 });
+
+// Перемикач теми: без вибору — як у системі; вибір запам'ятовується в браузері.
+function currentTheme() {
+  var explicit = document.documentElement.getAttribute("data-theme");
+  if (explicit) return explicit;
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark" : "light";
+}
+
+function showThemeButton(button) {
+  var dark = currentTheme() === "dark";
+  button.textContent = dark ? "☀" : "☾";
+  var label = dark ? "Увімкнути світлу тему" : "Увімкнути темну тему";
+  button.setAttribute("title", label);
+  button.setAttribute("aria-label", label);
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+  var button = document.getElementById("theme-toggle");
+  if (!button) return;
+  button.hidden = false;
+  showThemeButton(button);
+  button.addEventListener("click", function () {
+    var next = currentTheme() === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      window.localStorage.setItem("dbl-theme", next);
+    } catch (e) {
+      // Без localStorage тема діє до перезавантаження сторінки.
+    }
+    showThemeButton(button);
+  });
+});

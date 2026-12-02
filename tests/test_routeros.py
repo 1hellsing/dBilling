@@ -172,3 +172,38 @@ def test_discovery(ros: FakeRouterOS) -> None:
     assert servers[1].disabled
 
     assert discovery.routing_tables(client) == ["main", "ISP1", "ISP2"]
+
+
+def test_discovery_static_only_and_interface_address(ros: FakeRouterOS) -> None:
+    """Без пулу (static-only) підмережа береться з network за адресою на інтерфейсі."""
+    ros.data["/rest/ip/dhcp-server"] = [
+        {".id": "*1", "name": "DHCP-test", "interface": "bridge1",
+         "address-pool": "static-only", "disabled": "false"},
+        {".id": "*2", "name": "DHCP-2", "interface": "bridge2",
+         "address-pool": "static-only", "disabled": "false"},
+        {".id": "*3", "name": "DHCP-3", "interface": "bridge3",
+         "address-pool": "static-only", "disabled": "false"},
+    ]  # fmt: skip
+    ros.data["/rest/ip/pool"] = []
+    ros.data["/rest/ip/dhcp-server/network"] = [
+        {"address": "192.168.55.0/24", "gateway": "192.168.55.254"},
+        {"address": "10.9.0.0/16", "gateway": ""},
+    ]
+    ros.data["/rest/ip/address"] = [
+        {"address": "192.168.55.1/24", "interface": "bridge1", "disabled": "false"},
+        {"address": "10.9.0.1/16", "interface": "bridge2", "disabled": "false"},
+        {"address": "172.16.5.1/24", "interface": "bridge3", "disabled": "false"},
+        {"address": "172.16.6.1/24", "interface": "bridge3", "disabled": "true"},
+    ]
+    servers = {s.name: s for s in discovery.dhcp_servers(ros.factory(CONN))}
+    test = servers["DHCP-test"]
+    assert (test.subnet, test.gateway, test.pool, test.pool_ranges) == (
+        "192.168.55.0/24",
+        "192.168.55.254",
+        "static-only",
+        [],
+    )
+    # Network без шлюзу — шлюзом вважається адреса роутера.
+    assert (servers["DHCP-2"].subnet, servers["DHCP-2"].gateway) == ("10.9.0.0/16", "10.9.0.1")
+    # Network немає — мережа адреси інтерфейсу.
+    assert (servers["DHCP-3"].subnet, servers["DHCP-3"].gateway) == ("172.16.5.0/24", "172.16.5.1")

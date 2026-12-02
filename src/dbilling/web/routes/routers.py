@@ -11,6 +11,7 @@ from starlette.responses import Response
 from dbilling.catalog import routers as svc
 from dbilling.catalog.common import ValidationFailed, snapshot
 from dbilling.models import DhcpServer, Host, Isp, Router
+from dbilling.routeros import discovery
 from dbilling.sync import jobs
 from dbilling.web.deps import (
     AdminDep,
@@ -203,9 +204,34 @@ def dhcp_import_page(
         discovered, _tables = svc.discover(db, box, router_id, factory)
     except ValidationFailed as exc:
         return _router_page(request, r, errors=exc.errors, status=502)
-    existing = {d.ros_name for d in r.dhcp_servers}
+    return _import_page(request, r, discovered)
+
+
+def _import_page(
+    request: Request,
+    r: Router,
+    discovered: list[discovery.DiscoveredDhcpServer],
+    *,
+    values: dict[str, str] | None = None,
+    checked: list[str] | None = None,
+    errors: list[str] | None = None,
+    status: int = 200,
+) -> Response:
+    existing = {d.ros_name: d for d in r.dhcp_servers}
+    ranges = {d.name: svc.default_range(d) for d in discovered}
+    ranges.update(values or {})
     return render(
-        request, "dhcp_import.html", {"router": r, "discovered": discovered, "existing": existing}
+        request,
+        "dhcp_import.html",
+        {
+            "router": r,
+            "discovered": discovered,
+            "existing": existing,
+            "ranges": ranges,
+            "checked": set(checked or []),
+            "errors": errors or [],
+        },
+        status_code=status,
     )
 
 
@@ -221,14 +247,24 @@ async def dhcp_import(
     form = await request.form()
     verify_csrf(user, str(form.get("csrf_token", "")))
     names = [str(n) for n in form.getlist("names")]
+    ranges = {
+        str(k).removeprefix("range_"): str(v)
+        for k, v in form.items()
+        if str(k).startswith("range_") and isinstance(v, str)
+    }
     r = _router_or_redirect(db, router_id)
     if r is None:
         return RedirectResponse("/routers", status_code=303)
     try:
-        svc.import_dhcp(db, actor_of(request, user), box, router_id, names, factory)
+        svc.import_dhcp(db, actor_of(request, user), box, router_id, names, factory, ranges)
     except ValidationFailed as exc:
         db.expire_all()
-        return _router_page(request, r, errors=exc.errors, status=400)
+        try:
+            discovered, _tables = svc.discover(db, box, router_id, factory)
+        except ValidationFailed:
+            return _router_page(request, r, errors=exc.errors, status=400)
+        return _import_page(request, r, discovered, values=ranges, checked=names,
+                            errors=exc.errors, status=400)  # fmt: skip
     return RedirectResponse(f"/routers/{router_id}#dhcp", status_code=303)
 
 

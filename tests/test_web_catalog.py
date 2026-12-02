@@ -129,9 +129,29 @@ def test_admin_router_flow(client: TestClient, db: Session, ros: FakeRouterOS) -
     page = client.get(f"{url}/dhcp/import").text
     assert "defconf" in page
     assert "немає підмережі" in page
-    imported = client.post(f"{url}/dhcp/import", data={"csrf_token": token, "names": ["defconf"]})
+    assert 'name="range_defconf" value="1.2.3.1-1.2.3.254"' in page  # типово — уся підмережа
+    bad = client.post(
+        f"{url}/dhcp/import",
+        data={"csrf_token": token, "names": ["defconf"], "range_defconf": "1.2.3.10-1.2.4.5"},
+    )
+    assert bad.status_code == 400
+    assert "в межах підмережі" in bad.text
+    assert 'value="1.2.3.10-1.2.4.5"' in bad.text  # введене не губиться
+    imported = client.post(
+        f"{url}/dhcp/import",
+        data={"csrf_token": token, "names": ["defconf"], "range_defconf": " 1.2.3.10 - 1.2.3.200 "},
+    )
     assert imported.status_code == 303
-    assert db.scalar(select(DhcpServer.subnet)) == "1.2.3.0/24"
+    dhcp = db.scalar(select(DhcpServer))
+    assert dhcp is not None
+    assert (dhcp.subnet, dhcp.alloc_start, dhcp.alloc_end) == (
+        "1.2.3.0/24",
+        "1.2.3.10",
+        "1.2.3.200",
+    )
+    again = client.get(f"{url}/dhcp/import").text
+    assert "вже додано" in again
+    assert "1.2.3.10 – 1.2.3.200" in again
 
     isp_page = client.get(f"{url}/isp/new").text
     assert '<option value="ISP2"' in isp_page

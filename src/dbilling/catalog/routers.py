@@ -350,6 +350,19 @@ def _dhcp_label(r: Router, d: DhcpServer) -> str:
     return f"{r.name} / {d.ros_name}"
 
 
+def parse_range(text: str) -> tuple[str, str]:
+    """«192.168.55.10-192.168.55.200» → (початок, кінець); перевірка — у DhcpForm."""
+    start, sep, end = text.partition("-")
+    if not sep or not start.strip() or not end.strip():
+        raise ValueError(f"діапазон «{text.strip()}» має бути у вигляді початок-кінець")
+    return start.strip(), end.strip()
+
+
+def default_range(d: discovery.DiscoveredDhcpServer) -> str:
+    values = dhcp_defaults(d)
+    return f"{values['alloc_start']}-{values['alloc_end']}" if values else ""
+
+
 def import_dhcp(
     db: Session,
     actor: Actor,
@@ -357,7 +370,10 @@ def import_dhcp(
     router_id: int,
     names: list[str],
     client_factory: ClientFactory,
+    ranges: dict[str, str] | None = None,
 ) -> list[DhcpServer]:
+    """Додає вибрані DHCP-сервери. ranges — діапазон автопризначення для кожного
+    (за замовчуванням уся підмережа)."""
     r = get_router(db, router_id)
     discovered, _ = discover(db, box, router_id, client_factory)
     by_name = {d.name: d for d in discovered}
@@ -375,10 +391,22 @@ def import_dhcp(
         defaults = dhcp_defaults(d)
         if not defaults:
             errors.append(
-                f"«{name}»: не вдалося визначити підмережу (немає пулу чи /ip dhcp-server network)"
+                f"«{name}»: не вдалося визначити підмережу (немає /ip dhcp-server network"
+                " і IP-адреси роутера на інтерфейсі сервера)"
             )
             continue
-        form = _parse_dhcp(defaults)
+        text = (ranges or {}).get(name, "").strip()
+        if text:
+            try:
+                defaults["alloc_start"], defaults["alloc_end"] = parse_range(text)
+            except ValueError as exc:
+                errors.append(f"«{name}»: {exc}")
+                continue
+        try:
+            form = _parse_dhcp(defaults)
+        except ValidationFailed as exc:
+            errors.extend(f"«{name}»: {e}" for e in exc.errors)
+            continue
         server = DhcpServer(router_id=r.id, ros_name=d.name, interface=d.interface,
                             **form.model_dump())  # fmt: skip
         db.add(server)

@@ -1,33 +1,57 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf %}
+{% from "_macros.html" import csrf, errors_block %}
 {% block title %}Імпорт DHCP — dBilling{% endblock %}
 {% block content %}
 <p><a href="/routers/{{ router.id }}">← {{ router.name }}</a></p>
 <h1>DHCP-сервери на роутері «{{ router.name }}»</h1>
 <p class="muted-block">
-  Виберіть сервери, якими керуватиме dBilling. Підмережу і шлюз визначено з <span class="mono">/ip dhcp-server network</span>.
-  Діапазон автопризначення спершу — уся підмережа; звузьте його після імпорту, щоб не перетинатися з динамічним пулом.
+  Виберіть сервери, якими керуватиме dBilling, і задайте для кожного діапазон автопризначення —
+  з нього dBilling видаватиме IP новим хостам. Підмережу і шлюз визначено з
+  <span class="mono">/ip dhcp-server network</span> або з IP-адреси роутера на інтерфейсі сервера.
 </p>
+<p class="muted-block">
+  Щоб адреси отримували лише хости dBilling, переведіть DHCP-сервер на роутері в
+  <span class="mono">address-pool=static-only</span>: тоді він видає IP тільки за статичними lease,
+  які створює dBilling. Якщо пул на роутері лишається, діапазон dBilling не повинен з ним перетинатися.
+</p>
+{{ errors_block(errors) }}
 <form method="post" class="form">
   {{ csrf(user) }}
   <table class="grid">
-    <thead><tr><th></th><th>Сервер</th><th>Інтерфейс</th><th>Підмережа</th><th>Шлюз</th><th>Динамічний пул</th></tr></thead>
+    <thead>
+      <tr><th></th><th>Сервер</th><th>Інтерфейс</th><th>Підмережа</th><th>Шлюз</th>
+          <th>Пул на роутері</th><th>Діапазон автопризначення dBilling</th></tr>
+    </thead>
     <tbody>
     {% for d in discovered %}
-      <tr class="{{ 'inactive' if d.name in existing else '' }}">
+      {% set known = existing.get(d.name) %}
+      <tr class="{{ 'inactive' if known else '' }}">
         <td>
-          {% if d.name in existing %}<span class="badge ok">вже додано</span>
-          {% elif not d.subnet %}<span class="badge warn" title="Немає пулу чи network для цього сервера">немає підмережі</span>
-          {% else %}<input type="checkbox" name="names" value="{{ d.name }}" aria-label="{{ d.name }}">{% endif %}
+          {% if known %}<span class="badge ok">вже додано</span>
+          {% elif not d.subnet %}<span class="badge warn" title="Немає /ip dhcp-server network і IP-адреси на інтерфейсі">немає підмережі</span>
+          {% else %}<input type="checkbox" name="names" value="{{ d.name }}" aria-label="{{ d.name }}" {% if d.name in checked %}checked{% endif %}>{% endif %}
         </td>
         <td class="mono"><strong>{{ d.name }}</strong>{% if d.disabled %} <span class="badge warn">вимкнений</span>{% endif %}</td>
         <td class="mono">{{ d.interface }}</td>
         <td class="mono">{{ d.subnet or "—" }}</td>
         <td class="mono">{{ d.gateway or "—" }}</td>
-        <td class="mono">{{ d.pool_ranges | join(", ") or "—" }}</td>
+        <td class="mono">
+          {% if d.pool == "static-only" %}<span class="badge ok">static-only</span>
+          {% else %}{{ d.pool_ranges | join(", ") or "—" }}{% endif %}
+        </td>
+        <td class="mono">
+          {% if known %}
+            {{ known.alloc_start }} – {{ known.alloc_end }}
+            <a class="btn-link" href="/routers/{{ router.id }}/dhcp/{{ known.id }}">змінити</a>
+          {% elif d.subnet %}
+            <input type="text" name="range_{{ d.name }}" value="{{ ranges.get(d.name, '') }}"
+                   class="range-input" spellcheck="false" aria-label="Діапазон для {{ d.name }}"
+                   placeholder="192.168.1.10-192.168.1.200">
+          {% else %}—{% endif %}
+        </td>
       </tr>
     {% else %}
-      <tr><td colspan="6" class="empty">На роутері немає DHCP-серверів.</td></tr>
+      <tr><td colspan="7" class="empty">На роутері немає DHCP-серверів.</td></tr>
     {% endfor %}
     </tbody>
   </table>

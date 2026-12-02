@@ -173,6 +173,10 @@ class FakeRouterOS:
             ],
             "/rest/ip/pool": [{"name": "dhcp", "ranges": "1.2.3.150-1.2.3.250"}],
             "/rest/ip/dhcp-server/network": [{"address": "1.2.3.0/24", "gateway": "1.2.3.1"}],
+            "/rest/ip/address": [
+                {".id": "*IA1", "address": "1.2.3.1/24", "network": "1.2.3.0",
+                 "interface": "bridge", "disabled": "false"},
+            ],
             "/rest/routing/table": [{"name": "main"}, {"name": "ISP2"}, {"name": "ISP1"}],
             # Чужі (не dBilling) записи: .1 — шлюз, .2 — інший ПК, .3 — лише в address-list.
             "/rest/ip/dhcp-server/lease": [

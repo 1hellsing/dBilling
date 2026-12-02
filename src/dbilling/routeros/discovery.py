@@ -19,6 +19,7 @@ class DiscoveredDhcpServer:
     name: str
     interface: str
     disabled: bool
+    pool: str = ""  # ім'я пулу або "static-only"
     pool_ranges: list[str] = field(default_factory=list)
     subnet: str = ""
     gateway: str = ""
@@ -42,18 +43,41 @@ def _yes(value: object) -> bool:
     return str(value).lower() in ("true", "yes")
 
 
-def _first_ip(ranges: list[str]) -> ipaddress.IPv4Address | None:
+def _range_ips(ranges: list[str]) -> list[ipaddress.IPv4Address]:
+    ips: list[ipaddress.IPv4Address] = []
     for item in ranges:
-        start = item.split("-", 1)[0].strip()
         try:
-            return ipaddress.IPv4Address(start)
+            ips.append(ipaddress.IPv4Address(item.split("-", 1)[0].strip()))
         except ValueError:
             continue
-    return None
+    return ips
+
+
+def _interface_addresses(
+    client: RouterOsClient,
+) -> dict[str, list[ipaddress.IPv4Interface]]:
+    """IP-адреси роутера за інтерфейсами (/ip address), без вимкнених."""
+    result: dict[str, list[ipaddress.IPv4Interface]] = {}
+    for a in client.get_list("/ip/address"):
+        if _yes(a.get("disabled", False)) or _yes(a.get("invalid", False)):
+            continue
+        try:
+            iface = ipaddress.IPv4Interface(str(a.get("address", "")))
+        except ValueError:
+            continue
+        result.setdefault(str(a.get("interface", "")), []).append(iface)
+    return result
 
 
 def dhcp_servers(client: RouterOsClient) -> list[DiscoveredDhcpServer]:
-    """DHCP-сервери з їхнім пулом, підмережею і шлюзом (якщо їх вдалося зіставити)."""
+    """DHCP-сервери з їхнім пулом, підмережею і шлюзом.
+
+    Підмережа шукається в /ip dhcp-server network: спершу за адресою з пулу сервера,
+    потім за IP-адресою роутера на інтерфейсі сервера. Так вона знаходиться і тоді,
+    коли пул не задано (address-pool=static-only — адреси видаються лише за
+    статичними lease, тобто dBilling). Якщо network не знайдено — береться мережа
+    адреси інтерфейсу, а шлюз — сама адреса роутера.
+    """
     servers = client.get_list("/ip/dhcp-server")
     pools = {
         p.get("name", ""): [r.strip() for r in str(p.get("ranges", "")).split(",") if r.strip()]
@@ -66,22 +90,28 @@ def dhcp_servers(client: RouterOsClient) -> list[DiscoveredDhcpServer]:
                              str(n.get("gateway", ""))))  # fmt: skip
         except ValueError:
             continue
+    addresses = _interface_addresses(client)
 
     result: list[DiscoveredDhcpServer] = []
     for s in servers:
         ranges = pools.get(str(s.get("address-pool", "")), [])
-        first = _first_ip(ranges)
+        iface_addrs = addresses.get(str(s.get("interface", "")), [])
         subnet, gateway = "", ""
-        if first is not None:
-            for net, gw in networks:
-                if first in net:
-                    subnet, gateway = str(net), gw
-                    break
+        for ip in [*_range_ips(ranges), *(a.ip for a in iface_addrs)]:
+            match = next(((net, gw) for net, gw in networks if ip in net), None)
+            if match is not None:
+                net, gw = match
+                own = next((a.ip for a in iface_addrs if a.ip in net), None)
+                subnet, gateway = str(net), gw or (str(own) if own else "")
+                break
+        if not subnet and iface_addrs:
+            subnet, gateway = str(iface_addrs[0].network), str(iface_addrs[0].ip)
         result.append(
             DiscoveredDhcpServer(
                 name=str(s.get("name", "")),
                 interface=str(s.get("interface", "")),
                 disabled=_yes(s.get("disabled", False)),
+                pool=str(s.get("address-pool", "")),
                 pool_ranges=ranges,
                 subnet=subnet,
                 gateway=gateway,

@@ -6,6 +6,7 @@
   <title>{% block title %}dBilling{% endblock %}</title>
   {# Лише шлях, без схеми й хоста: не залежить від того, як nginx передав Host/протокол. #}
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path }}?v={{ app_version }}">
+  <script src="{{ url_for('static', path='js/theme.js').path }}?v={{ app_version }}"></script>
   <script src="{{ url_for('static', path='js/app.js').path }}?v={{ app_version }}" defer></script>
 </head>
 <body>
@@ -35,5 +36,6 @@
     {% block content %}{% endblock %}
   </main>
   <footer class="footer">dBilling {{ app_version }}</footer>
+  <button type="button" id="theme-toggle" class="theme-toggle" hidden></button>
 </body>
 </html>
