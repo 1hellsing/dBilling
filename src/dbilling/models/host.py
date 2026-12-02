@@ -78,6 +78,9 @@ class Host(Base):
     sync_status: Mapped[str] = mapped_column(String(16), default="pending")
     sync_error: Mapped[str | None] = mapped_column(Text)
     synced_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    # Зростає з кожною зміною, що потребує синхронізації: worker позначає хост
+    # синхронізованим, лише якщо за час його роботи хост не змінили ще раз.
+    sync_rev: Mapped[int] = mapped_column(Integer, default=0)
 
     # Нижній регістр: hostname, IP, MAC, ПІБ, примітки, локація, профіль, ISP, додаткові поля.
     search_text: Mapped[str] = mapped_column(Text, default="")

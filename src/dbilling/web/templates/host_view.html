@@ -15,6 +15,9 @@
   <div class="card-actions">
     {% if not host.archived %}
       <a class="btn btn-primary" href="/hosts/{{ host.id }}/edit">Змінити</a>
+      <form method="post" action="/hosts/{{ host.id }}/sync" class="inline">
+        {{ csrf(user) }}<button type="submit" class="btn">Синхронізувати</button>
+      </form>
       {% if host.enabled %}
         <form method="post" action="/hosts/{{ host.id }}/disable" class="inline"
               data-confirm="Вимкнути доступ хосту «{{ host.hostname }}»?">
@@ -63,7 +66,8 @@
     {% if host.sync_status == "ok" %}<span class="badge ok">OK</span> <span class="muted">{{ host.synced_at | dt }}</span>
     {% elif host.sync_status == "error" %}<span class="badge fail">помилка</span> {{ host.sync_error or "" }}
     {% else %}<span class="badge warn">очікує</span>
-      <span class="muted">синхронізація з роутером з'явиться на наступному етапі</span>{% endif %}
+      {% if not host.router.enabled %}<span class="muted">роутер вимкнено в dBilling</span>{% endif %}{% endif %}
+    <a class="btn-link" href="/hosts/{{ host.id }}/router">Записи на роутері</a>
   </td></tr>
   <tr><th>Створено</th><td>{{ host.created_at | dt }} <span class="muted">{{ host.created_by }}</span></td></tr>
   <tr><th>Змінено</th><td>{{ host.updated_at | dt }} <span class="muted">{{ host.updated_by }}</span></td></tr>

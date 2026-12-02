@@ -1,3 +1,4 @@
+import json
 import os
 import re
 from collections.abc import Iterator
@@ -140,7 +141,11 @@ def web_settings() -> Settings:
 
 
 class FakeRouterOS:
-    """REST API RouterOS у пам'яті (httpx.MockTransport)."""
+    """REST API RouterOS у пам'яті (httpx.MockTransport).
+
+    Підтримує читання (GET), додавання (PUT), зміну (PATCH), видалення (DELETE),
+    /move для mangle і /execute (скрипти лише запам'ятовуються).
+    """
 
     def __init__(self) -> None:
         self.data: dict[str, Any] = {
@@ -171,32 +176,97 @@ class FakeRouterOS:
             "/rest/routing/table": [{"name": "main"}, {"name": "ISP2"}, {"name": "ISP1"}],
             # Чужі (не dBilling) записи: .1 — шлюз, .2 — інший ПК, .3 — лише в address-list.
             "/rest/ip/dhcp-server/lease": [
-                {"address": "1.2.3.2", "mac-address": "aa:00:00:00:00:02", "server": "defconf"},
+                {".id": "*L1", "address": "1.2.3.2", "mac-address": "aa:00:00:00:00:02",
+                 "server": "defconf", "dynamic": "false"},
             ],
             "/rest/ip/arp": [
-                {"address": "1.2.3.1", "mac-address": "AA:00:00:00:00:01", "interface": "bridge"},
-                {"address": "1.2.3.2", "mac-address": "AA:00:00:00:00:02", "interface": "bridge"},
+                {".id": "*A1", "address": "1.2.3.1", "mac-address": "AA:00:00:00:00:01",
+                 "interface": "bridge", "dynamic": "false"},
+                {".id": "*A2", "address": "1.2.3.2", "mac-address": "AA:00:00:00:00:02",
+                 "interface": "bridge", "dynamic": "false"},
             ],
             "/rest/ip/firewall/address-list": [
-                {"list": "internal_networks", "address": "1.2.3.0/24"},
-                {"list": "ALLOW", "address": "1.2.3.3"},
-                {"list": "blocked", "address": "example.com"},
+                {".id": "*F1", "list": "internal_networks", "address": "1.2.3.0/24"},
+                {".id": "*F2", "list": "ALLOW", "address": "1.2.3.3"},
+                {".id": "*F3", "list": "blocked", "address": "example.com"},
             ],
-        }
+            "/rest/queue/simple": [],
+            "/rest/queue/type": [{".id": "*Q1", "name": "default", "kind": "pfifo"}],
+            "/rest/queue/tree": [],
+            "/rest/ip/firewall/mangle": [
+                {".id": "*M1", "chain": "prerouting", "action": "accept", "comment": "до якоря"},
+                {".id": "*M2", "chain": "prerouting", "action": "passthrough",
+                 "comment": "dbl:anchor"},
+                {".id": "*M3", "chain": "forward", "action": "accept", "comment": "після якоря"},
+            ],
+        }  # fmt: skip
         self.down = False
         self.status = 200
         self.requests: list[httpx.Request] = []
+        self.scripts: list[str] = []
+        # (метод, шлях) → повідомлення помилки RouterOS для цього запиту.
+        self.fail: dict[tuple[str, str], str] = {}
+        self.on_request: Any = None
+        self._next_id = 0x100
         self.transport = httpx.MockTransport(self._handle)
+
+    def items(self, path: str) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = self.data[f"/rest{path}"]
+        return items
+
+    def find(self, path: str, **match: str) -> list[dict[str, Any]]:
+        return [i for i in self.items(path) if all(i.get(k) == v for k, v in match.items())]
+
+    def _error(self, status: int, message: str) -> httpx.Response:
+        return httpx.Response(status, json={"error": status, "message": message})
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if self.on_request is not None:
+            self.on_request(request)
         if self.down:
             raise httpx.ConnectError("connection refused", request=request)
         if self.status != 200:
-            return httpx.Response(self.status, json={"error": self.status, "message": "fail"})
-        if request.url.path not in self.data:
-            return httpx.Response(400, json={"error": 400, "message": "no such command"})
-        return httpx.Response(200, json=self.data[request.url.path])
+            return self._error(self.status, "fail")
+        path, method = request.url.path, request.method
+        if (method, path) in self.fail:
+            return self._error(400, self.fail[(method, path)])
+        body = json.loads(request.content) if request.content else {}
+        if method == "GET":
+            if path not in self.data:
+                return self._error(400, "no such command")
+            return httpx.Response(200, json=self.data[path])
+        if method == "PUT" and isinstance(self.data.get(path), list):
+            item = {k: str(v) for k, v in body.items()}
+            item[".id"] = f"*{self._next_id:X}"
+            self._next_id += 1
+            self.data[path].append(item)
+            return httpx.Response(201, json=item)
+        if method == "POST" and path == "/rest/execute":
+            self.scripts.append(body["script"])
+            return httpx.Response(200, json={"ret": ""})
+        if method == "POST" and path.endswith("/move"):
+            items = self.data[path.removesuffix("/move")]
+            moving = next(i for i in items if i[".id"] == body["numbers"])
+            items.remove(moving)
+            dest = body.get("destination")
+            pos = next(n for n, i in enumerate(items) if i[".id"] == dest) if dest else len(items)
+            items.insert(pos, moving)
+            return httpx.Response(200, json=[])
+        base, _, rid = path.rpartition("/")
+        items = self.data.get(base)
+        if not isinstance(items, list):
+            return self._error(400, "no such command")
+        found = next((i for i in items if i.get(".id") == rid), None)
+        if found is None:
+            return self._error(404, "no such item")
+        if method == "PATCH":
+            found.update({k: str(v) for k, v in body.items()})
+            return httpx.Response(200, json=found)
+        if method == "DELETE":
+            items.remove(found)
+            return httpx.Response(204)
+        return self._error(400, "unsupported")
 
     def factory(self, conn: RouterConnection) -> RouterOsClient:
         return RouterOsClient(conn, transport=self.transport)

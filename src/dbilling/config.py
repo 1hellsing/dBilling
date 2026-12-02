@@ -29,6 +29,8 @@ class Settings(BaseSettings):
 
     worker_heartbeat_sec: float = Field(default=15, gt=0)
     worker_stale_after_sec: float = Field(default=60, gt=0)
+    # Як часто worker перевіряє чергу синхронізації.
+    sync_poll_sec: float = Field(default=2, gt=0)
 
     # --- AD / LDAPS ---
     # Контролери домену через кому: "dc1.corp.local,dc2.corp.local:636". Лише LDAPS.

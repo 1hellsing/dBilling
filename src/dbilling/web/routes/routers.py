@@ -4,11 +4,14 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
+from sqlalchemy import func, select
+from sqlalchemy.orm import object_session
 from starlette.responses import Response
 
 from dbilling.catalog import routers as svc
 from dbilling.catalog.common import ValidationFailed, snapshot
-from dbilling.models import DhcpServer, Isp, Router
+from dbilling.models import DhcpServer, Host, Isp, Router
+from dbilling.sync import jobs
 from dbilling.web.deps import (
     AdminDep,
     ClientFactoryDep,
@@ -48,10 +51,26 @@ def _router_page(
     info: str | None = None,
     status: int = 200,
 ) -> Response:
+    db = object_session(r)
+    pending = jobs.pending_jobs(db, r.id) if db else 0
+    error_hosts = 0
+    if db is not None:
+        stmt = (
+            select(func.count())
+            .select_from(Host)
+            .where(Host.router_id == r.id, Host.sync_status == "error", Host.deleted_at.is_(None))
+        )
+        error_hosts = db.scalar(stmt) or 0
     return render(
         request,
         "router_view.html",
-        {"router": r, "errors": errors or [], "info": info},
+        {
+            "router": r,
+            "errors": errors or [],
+            "info": info,
+            "pending_jobs": pending,
+            "error_hosts": error_hosts,
+        },
         status_code=status,
     )
 
@@ -95,11 +114,16 @@ async def router_create(request: Request, db: DbDep, user: AdminDep, box: Secret
 
 
 @router.get("/{router_id}")
-def router_view(request: Request, db: DbDep, user: AdminDep, router_id: int) -> Response:
+def router_view(
+    request: Request, db: DbDep, user: AdminDep, router_id: int, queued: str = ""
+) -> Response:
     r = _router_or_redirect(db, router_id)
     if r is None:
         return RedirectResponse("/routers", status_code=303)
-    return _router_page(request, r)
+    info = (
+        "Синхронізацію поставлено в чергу. Оновіть сторінку за кілька секунд." if queued else None
+    )
+    return _router_page(request, r, info=info)
 
 
 @router.get("/{router_id}/edit")
@@ -388,3 +412,14 @@ async def isp_delete(
         except ValidationFailed as exc:
             return _router_page(request, isp.router, errors=exc.errors, status=400)
     return RedirectResponse(f"/routers/{router_id}#isp", status_code=303)
+
+
+@router.post("/{router_id}/sync")
+async def router_sync(request: Request, db: DbDep, user: AdminDep, router_id: int) -> Response:
+    data = await form_dict(request)
+    verify_csrf(user, data.get("csrf_token"))
+    r = _router_or_redirect(db, router_id)
+    if r is None:
+        return RedirectResponse("/routers", status_code=303)
+    svc.request_router_sync(db, actor_of(request, user), router_id)
+    return RedirectResponse(f"/routers/{router_id}?queued=1", status_code=303)

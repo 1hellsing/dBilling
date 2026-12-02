@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ host.hostname }}: записи на роутері — dBilling{% endblock %}
+{% block content %}
+<p><a href="/hosts/{{ host.id }}">← {{ host.hostname }}</a></p>
+<h1>Записи на роутері «{{ host.router.name }}»</h1>
+<p class="muted-block">
+  Усе, що зараз є на роутері з IP <span class="mono">{{ host.ip }}</span>, MAC <span class="mono">{{ host.mac }}</span>
+  або з comment цього хоста. Дані прочитано щойно, нічого не змінено.
+</p>
+{% if error %}
+  <div class="alert error">Не вдалося прочитати роутер: {{ error }}</div>
+{% else %}
+<table class="grid">
+  <thead><tr><th>Тип</th><th>Чий</th><th>Значення</th><th>Comment</th></tr></thead>
+  <tbody>
+  {% for r in records %}
+    <tr class="{{ 'inactive' if r.disabled }}">
+      <td class="nowrap">{{ r.label }}{% if r.disabled %}<br><span class="badge">вимкнено</span>{% endif %}</td>
+      <td>
+        {% if r.ours %}<span class="badge ok">dBilling</span>
+        {% elif r.dynamic %}<span class="badge">динамічний</span>
+        {% elif r.foreign %}<span class="badge fail">чужий</span>
+        {% else %}<span class="badge warn">dBilling, інший хост</span>{% endif %}
+      </td>
+      <td class="mono">{% for k, v in r.fields %}{{ k }}={{ v }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+      <td class="mono">{{ r.comment }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="empty">На роутері немає записів для цього хоста.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted-block">
+  «Чужий» — створений не dBilling (вручну чи Ubilling). Такі записи dBilling не змінює і не видаляє;
+  якщо вони заважають, синхронізація хоста завершується помилкою — приберіть їх на роутері вручну.
+</p>
+{% endif %}
+{% endblock %}

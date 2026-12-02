@@ -31,6 +31,11 @@ ACTION_LABELS = {
     "host.delete": "Хост перенесено в архів",
     "host.restore": "Хост відновлено з архіву",
     "host.purge": "Хост видалено остаточно",
+    "sync.applied": "Зміни застосовано на роутері",
+    "drift.corrected": "Виправлено розбіжність на роутері",
+    "sync.error": "Помилка синхронізації",
+    "sync.restored": "Синхронізація відновилась",
+    "sync.requested": "Запит синхронізації",
 }
 
 REASON_LABELS = {

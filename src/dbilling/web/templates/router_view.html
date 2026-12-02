@@ -6,9 +6,13 @@
 <div class="page-head">
   <h1>{{ router.name }}</h1>
   <div class="card-actions">
+    <form method="post" action="/routers/{{ router.id }}/sync" class="inline">
+      {{ csrf(user) }}
+      <button type="submit" class="btn btn-primary">Синхронізувати зараз</button>
+    </form>
     <form method="post" action="/routers/{{ router.id }}/check" class="inline">
       {{ csrf(user) }}
-      <button type="submit" class="btn btn-primary">Перевірити підключення</button>
+      <button type="submit" class="btn">Перевірити підключення</button>
     </form>
     <a class="btn" href="/routers/{{ router.id }}/edit">Налаштування</a>
     {{ delete_button("/routers/%d/delete" % router.id, user,
@@ -38,6 +42,15 @@
       <span class="badge fail">помилка</span> {{ router.last_check_info.error }}
       <span class="muted">{{ router.last_check_at | dt }}</span>
     {% endif %}
+  </td></tr>
+  <tr><th>Синхронізація</th><td>
+    {% if not router.last_sync_at %}<span class="muted">ще не виконувалась</span>
+    {% elif router.last_sync_status == "ok" %}<span class="badge ok">OK</span>
+    {% elif router.last_sync_status == "partial" %}<span class="badge warn">з помилками</span> {{ router.last_sync_error }}
+    {% else %}<span class="badge fail">помилка</span> {{ router.last_sync_error }}{% endif %}
+    {% if router.last_sync_at %}<span class="muted">{{ router.last_sync_at | dt }}; повна перевірка кожні {{ router.sync_interval_sec }} с</span>{% endif %}
+    {% if pending_jobs %}<br><span class="muted">запитів у черзі: {{ pending_jobs }}</span>{% endif %}
+    {% if error_hosts %}<br><a href="/hosts?router_id={{ router.id }}&amp;sync=error">Хостів з помилками синхронізації: {{ error_hosts }}</a>{% endif %}
   </td></tr>
 </table>
 

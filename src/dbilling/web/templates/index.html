@@ -21,4 +21,26 @@
     </td>
   </tr>
 </table>
+
+{% if routers %}
+<h2>Роутери</h2>
+<table class="grid">
+  <thead><tr><th>Роутер</th><th>Синхронізація</th><th>Остання</th></tr></thead>
+  <tbody>
+  {% for r in routers %}
+    <tr>
+      <td>{% if user.is_admin %}<a href="/routers/{{ r.id }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</td>
+      <td>
+        {% if not r.enabled %}<span class="badge">вимкнено</span>
+        {% elif not r.last_sync_at %}<span class="muted">ще не виконувалась</span>
+        {% elif r.last_sync_status == "ok" %}<span class="badge ok">OK</span>
+        {% elif r.last_sync_status == "partial" %}<span class="badge warn">з помилками</span> {{ r.last_sync_error }}
+        {% else %}<span class="badge fail">помилка</span> {{ r.last_sync_error }}{% endif %}
+      </td>
+      <td class="nowrap">{{ r.last_sync_at | dt }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
 {% endblock %}

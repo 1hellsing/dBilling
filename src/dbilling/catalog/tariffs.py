@@ -19,6 +19,7 @@ from dbilling.catalog.common import (
 from dbilling.hosts import refs
 from dbilling.models import Host, Tariff
 from dbilling.rates import format_rate, parse_rate
+from dbilling.sync.jobs import mark_hosts_pending
 
 LIST_NAME_PATTERN = r"^[A-Za-z0-9_.\-]{1,63}$"
 
@@ -166,6 +167,8 @@ def update_tariff(db: Session, actor: Actor, tariff_id: int, data: dict[str, Any
         record(db, actor, "tariff.update", "tariff", t.id, t.name, before=old, after=new)
         if "name" in new:
             refs.reindex(db, Host.tariff_id == t.id)
+        if set(new) - {"notes"}:
+            mark_hosts_pending(db, Host.tariff_id == t.id, "tariff", actor.username, tariff_id=t.id)
     db.commit()
     return t
 

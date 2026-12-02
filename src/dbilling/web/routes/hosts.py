@@ -1,5 +1,6 @@
 """Хости: список і картка — усім, зміни — адміністраторам."""
 
+from dataclasses import replace
 from typing import Any
 from urllib.parse import urlencode
 
@@ -12,10 +13,13 @@ from starlette.responses import Response
 from dbilling.catalog import locations, tariffs
 from dbilling.catalog.common import ValidationFailed
 from dbilling.catalog.custom_fields import list_fields
+from dbilling.catalog.routers import connection
 from dbilling.hosts import query, service
 from dbilling.hosts.ipalloc import make_probe
 from dbilling.hosts.values import CUSTOM_PREFIX, display_custom, form_custom
 from dbilling.models import AuditEvent, DhcpServer, Host, Isp, Router
+from dbilling.routeros.client import RouterError
+from dbilling.sync.inspect import host_records
 from dbilling.web.deps import (
     AdminDep,
     ClientFactoryDep,
@@ -31,8 +35,12 @@ from dbilling.web.templating import render
 router = APIRouter(prefix="/hosts")
 
 HISTORY_LIMIT = 30
+ROUTER_VIEW_TIMEOUT_SEC = 5.0
+
+NOTICE_SYNC_REQUESTED = "sync_requested"
 
 NOTICE_TEXTS = {
+    NOTICE_SYNC_REQUESTED: "Синхронізацію поставлено в чергу: зазвичай вона займає кілька секунд.",
     service.NOTICE_UNCHECKED: (
         "Роутер не вдалося прочитати, тому IP перевірено лише за базою dBilling. "
         "Причина — в історії змін нижче."
@@ -337,6 +345,9 @@ async def _host_action(
             service.archive_host(db, actor, host_id)
         elif action == "restore":
             notices = service.restore_host(db, actor, host_id, kw["probe"]).notices
+        elif action == "sync":
+            service.request_host_sync(db, actor, host_id)
+            notices = [NOTICE_SYNC_REQUESTED]
         elif action == "purge":
             service.purge_host(db, actor, host_id)
             return RedirectResponse("/hosts?state=archived", status_code=303)
@@ -377,3 +388,33 @@ async def host_restore(
 @router.post("/{host_id}/purge")
 async def host_purge(request: Request, db: DbDep, user: AdminDep, host_id: int) -> Response:
     return await _host_action(request, db, user, host_id, "purge")
+
+
+@router.post("/{host_id}/sync")
+async def host_sync(request: Request, db: DbDep, user: AdminDep, host_id: int) -> Response:
+    return await _host_action(request, db, user, host_id, "sync")
+
+
+@router.get("/{host_id}/router")
+def host_router_view(
+    request: Request,
+    db: DbDep,
+    user: UserDep,
+    box: SecretBoxDep,
+    factory: ClientFactoryDep,
+    host_id: int,
+) -> Response:
+    """Записи на роутері, пов'язані з хостом (читання наживо)."""
+    h = db.get(Host, host_id)
+    if h is None:
+        return RedirectResponse("/hosts", status_code=303)
+    records = None
+    error = None
+    try:
+        conn = replace(connection(h.router, box), timeout_sec=ROUTER_VIEW_TIMEOUT_SEC)
+        records = host_records(factory(conn), h.id, h.ip, h.mac, h.router.allow_list_name)
+    except RouterError as exc:
+        error = str(exc)
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+    return render(request, "host_router.html", {"host": h, "records": records, "error": error})

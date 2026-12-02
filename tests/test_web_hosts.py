@@ -145,3 +145,59 @@ def test_hosts_list_sort_and_bad_params(client: TestClient, db: Session, world: 
     assert page.index("aaa") < page.index("buh-pc-01")
     weird = client.get("/hosts", params={"sort": "x;drop", "room_id": "abc", "page": "-1"})
     assert weird.status_code == 200
+
+
+def test_sync_buttons_and_router_records(
+    client: TestClient, db: Session, world: World, ros: FakeRouterOS
+) -> None:
+    from dbilling.models import SyncJob
+    from dbilling.sync.runner import sync_router
+    from tests.hosts_world import BOX
+
+    h = _host(db, world)
+    ros.items("/ip/dhcp-server/lease").append(
+        {
+            ".id": "*U",
+            "address": "1.2.3.99",
+            "mac-address": h.mac,
+            "server": "defconf",
+            "comment": "Ubilling",
+        }
+    )
+    login_as(client, "ivan", "ivan-pass")
+    card = client.get(f"/hosts/{h.id}")
+    token = csrf_from(card.text)
+    assert "Записи на роутері" in card.text
+
+    queued = client.post(f"/hosts/{h.id}/sync", data={"csrf_token": token})
+    assert queued.headers["location"] == f"/hosts/{h.id}?n=sync_requested"
+    assert db.scalar(select(SyncJob.reason).where(SyncJob.reason == "manual")) == "manual"
+
+    from sqlalchemy.orm import sessionmaker
+
+    factory = sessionmaker(bind=db.get_bind(), expire_on_commit=False)
+    sync_router(factory, world.router.id, BOX, ros.factory)
+    card = client.get(f"/hosts/{h.id}").text
+    assert "Ubilling" in card  # причина помилки синхронізації
+
+    records = client.get(f"/hosts/{h.id}/router").text
+    assert "чужий" in records
+    assert "1.2.3.99" in records
+
+    page = client.get(f"/routers/{world.router.id}").text
+    assert "з помилками" in page
+    assert f"/hosts?router_id={world.router.id}&amp;sync=error" in page
+    r = client.post(f"/routers/{world.router.id}/sync", data={"csrf_token": token})
+    assert r.headers["location"] == f"/routers/{world.router.id}?queued=1"
+    assert "поставлено в чергу" in client.get(r.headers["location"]).text
+    assert "з помилками" in client.get("/").text
+
+
+def test_viewer_cannot_request_sync(client: TestClient, db: Session, world: World) -> None:
+    h = _host(db, world)
+    login_as(client, "olena", "olena-pass")
+    card = client.get(f"/hosts/{h.id}")
+    assert "Синхронізувати" not in card.text
+    token = csrf_from(card.text)
+    assert client.post(f"/hosts/{h.id}/sync", data={"csrf_token": token}).status_code == 403
+    assert client.get(f"/hosts/{h.id}/router").status_code == 200

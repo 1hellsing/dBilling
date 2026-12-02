@@ -17,6 +17,7 @@ from dbilling.hosts import ipalloc
 from dbilling.hosts.refs import location_label, search_text_for, searchable_fields
 from dbilling.hosts.values import HOSTNAME_PATTERN, ip_num, normalize_mac, parse_custom
 from dbilling.models import CustomField, DhcpServer, Host, Isp, Room, Tariff
+from dbilling.sync.jobs import mark_pending, request_sync
 
 LABELS = {
     "hostname": "Hostname",
@@ -219,6 +220,13 @@ def _choose_ip(
     return _IpChoice(ip=str(ip), notices=notices, details=details)
 
 
+def _queue_sync(db: Session, h: Host, actor: Actor, *other_routers: int) -> None:
+    """Хост чекає синхронізації; його роутер (і попередній, якщо змінився) — у черзі."""
+    mark_pending(h)
+    for router_id in sorted({h.router_id, *other_routers}):
+        request_sync(db, router_id, "host", actor.username, host_id=h.id)
+
+
 def _commit(db: Session) -> None:
     """Остаточну унікальність MAC/IP гарантує БД (два адміністратори одночасно)."""
     try:
@@ -263,6 +271,7 @@ def create_host(
         enabled=True,
         binding_mode="mac",
         sync_status="pending",
+        sync_rev=0,
         created_at=now,
         created_by=actor.username,
         updated_at=now,
@@ -272,6 +281,7 @@ def create_host(
     h.search_text = search_text_for(h, searchable_fields(db))
     db.add(h)
     db.flush()
+    _queue_sync(db, h, actor)
     record(db, actor, "host.create", "host", h.id, h.hostname, after=host_snapshot(h),
            details=_host_details(h, **choice.details))  # fmt: skip
     _commit(db)
@@ -297,6 +307,7 @@ def update_host(
     else:
         choice = _choose_ip(db, refs.dhcp, form.ip, form.mac, h, probe)
     before = host_snapshot(h)
+    old_router_id = h.router_id
     _apply(h, form, refs, custom, choice.ip)
     old, new = only_changed(before, host_snapshot(h))
     if not new:
@@ -305,7 +316,7 @@ def update_host(
     h.search_text = search_text_for(h, searchable_fields(db))
     h.updated_at, h.updated_by = datetime.now(UTC), actor.username
     if any(k in new for k in _ROUTER_FIELDS):
-        h.sync_status = "pending"
+        _queue_sync(db, h, actor, old_router_id)
     record(db, actor, "host.update", "host", h.id, h.hostname, before=old, after=new,
            details=_host_details(h, **choice.details))  # fmt: skip
     _commit(db)
@@ -340,7 +351,7 @@ def set_enabled(db: Session, actor: Actor, host_id: int, enabled: bool) -> Host:
         raise ValidationFailed(["хост в архіві"])
     if h.enabled != enabled:
         h.enabled = enabled
-        h.sync_status = "pending"
+        _queue_sync(db, h, actor)
         h.updated_at, h.updated_by = datetime.now(UTC), actor.username
         action = "host.enable" if enabled else "host.disable"
         record(db, actor, action, "host", h.id, h.hostname, before={"enabled": not enabled},
@@ -357,7 +368,7 @@ def archive_host(db: Session, actor: Actor, host_id: int) -> Host:
     now = datetime.now(UTC)
     h.deleted_at, h.deleted_by = now, actor.username
     h.updated_at, h.updated_by = now, actor.username
-    h.sync_status = "pending"
+    _queue_sync(db, h, actor)
     record(db, actor, "host.delete", "host", h.id, h.hostname, before=host_snapshot(h),
            details=_host_details(h))  # fmt: skip
     db.commit()
@@ -382,7 +393,7 @@ def restore_host(db: Session, actor: Actor, host_id: int, probe: ipalloc.Probe) 
     now = datetime.now(UTC)
     h.deleted_at, h.deleted_by = None, None
     h.updated_at, h.updated_by = now, actor.username
-    h.sync_status = "pending"
+    _queue_sync(db, h, actor)
     record(db, actor, "host.restore", "host", h.id, h.hostname, after=host_snapshot(h),
            details=_host_details(h, **details))  # fmt: skip
     _commit(db)
@@ -397,4 +408,14 @@ def purge_host(db: Session, actor: Actor, host_id: int) -> None:
     record(db, actor, "host.purge", "host", h.id, h.hostname, before=host_snapshot(h),
            details=_host_details(h))  # fmt: skip
     db.delete(h)
+    request_sync(db, h.router_id, "host", actor.username, host_id=h.id)
     db.commit()
+
+
+def request_host_sync(db: Session, actor: Actor, host_id: int) -> Host:
+    """Кнопка «Синхронізувати»: перевірити й виправити об'єкти хоста на роутері зараз."""
+    h = get_host(db, host_id)
+    request_sync(db, h.router_id, "manual", actor.username, host_id=h.id)
+    record(db, actor, "sync.requested", "host", h.id, h.hostname, details=_host_details(h))
+    db.commit()
+    return h

@@ -28,11 +28,31 @@ from dbilling.routeros.client import (
     RouterOsClient,
     validate_rest_url,
 )
+from dbilling.sync.jobs import mark_hosts_pending, request_sync
 
 ClientFactory = Callable[[RouterConnection], RouterOsClient]
 
 LIST_NAME_PATTERN = r"^[A-Za-z0-9_.\-]{1,63}$"
-_SECRET_FIELDS = ("password_enc", "ca_pem", "last_check_at", "last_check_ok", "last_check_info")
+# Не пишуться в журнал як налаштування: секрети і стан.
+_SECRET_FIELDS = (
+    "password_enc",
+    "ca_pem",
+    "last_check_at",
+    "last_check_ok",
+    "last_check_info",
+    "last_sync_at",
+    "last_sync_status",
+    "last_sync_error",
+)
+
+# Зміна цих налаштувань роутера потребує повної синхронізації.
+_SYNC_FIELDS = {
+    "queue_mode",
+    "allow_list_name",
+    "internal_list_name",
+    "mangle_anchor_comment",
+    "enabled",
+}
 
 ROUTER_LABELS = {
     "name": "Назва",
@@ -168,6 +188,8 @@ def update_router(
     old, new = only_changed(before, after)
     if new:
         record(db, actor, "router.update", "router", r.id, r.name, before=old, after=new)
+        if set(new) & _SYNC_FIELDS:
+            mark_hosts_pending(db, Host.router_id == r.id, "router", actor.username)
     db.commit()
     return r
 
@@ -449,6 +471,8 @@ def update_isp(db: Session, actor: Actor, isp_id: int, data: dict[str, Any]) -> 
                before=old, after=new)  # fmt: skip
         if "name" in new:
             refs.reindex(db, Host.isp_id == isp.id)
+        if "routing_table" in new:
+            mark_hosts_pending(db, Host.isp_id == isp.id, "host", actor.username)
     db.commit()
     return isp
 
@@ -462,3 +486,12 @@ def delete_isp(db: Session, actor: Actor, isp_id: int) -> None:
            before=snapshot(isp))  # fmt: skip
     db.delete(isp)
     db.commit()
+
+
+def request_router_sync(db: Session, actor: Actor, router_id: int) -> Router:
+    """Кнопка «Синхронізувати зараз»: повна перевірка роутера поза чергою інтервалу."""
+    r = get_router(db, router_id)
+    request_sync(db, r.id, "manual", actor.username)
+    record(db, actor, "sync.requested", "router", r.id, r.name)
+    db.commit()
+    return r

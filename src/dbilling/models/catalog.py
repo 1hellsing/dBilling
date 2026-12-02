@@ -154,6 +154,10 @@ class Router(Base):
     last_check_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
     last_check_ok: Mapped[bool | None] = mapped_column(Boolean)
     last_check_info: Mapped[dict[str, Any] | None] = mapped_column(JsonDoc)
+    # Остання синхронізація: ok | partial (є помилки окремих об'єктів) | error.
+    last_sync_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    last_sync_status: Mapped[str | None] = mapped_column(String(16))
+    last_sync_error: Mapped[str | None] = mapped_column(Text)
 
     dhcp_servers: Mapped[list["DhcpServer"]] = relationship(
         back_populates="router",

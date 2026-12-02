@@ -1,10 +1,12 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 from starlette.responses import Response
 
 from dbilling import __version__
 from dbilling.health import HealthProbe, HealthReport, check_health
-from dbilling.web.deps import SettingsDep, UserDep
+from dbilling.models import Router
+from dbilling.web.deps import DbDep, SettingsDep, UserDep
 from dbilling.web.templating import render
 
 router = APIRouter()
@@ -28,5 +30,6 @@ def healthz(request: Request, settings: SettingsDep) -> JSONResponse:
 
 
 @router.get("/")
-def index(request: Request, settings: SettingsDep, user: UserDep) -> Response:
-    return render(request, "index.html", {"report": _report(request, settings)})
+def index(request: Request, db: DbDep, settings: SettingsDep, user: UserDep) -> Response:
+    routers = db.scalars(select(Router).order_by(Router.name)).all()
+    return render(request, "index.html", {"report": _report(request, settings), "routers": routers})

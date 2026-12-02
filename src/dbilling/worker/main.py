@@ -1,7 +1,7 @@
 """Фоновий процес.
 
-Зараз: heartbeat, перечитування налаштувань логування, очищення старого журналу.
-Далі тут з'являться синхронізація з MikroTik і заплановані дії.
+Heartbeat (окремий потік, щоб довга синхронізація не робила процес «мертвим»),
+синхронізація з MikroTik, перечитування налаштувань логування, очищення журналу.
 """
 
 import logging
@@ -19,10 +19,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from dbilling import __version__, audit
 from dbilling.config import Settings
+from dbilling.crypto import SecretBox
 from dbilling.db import make_engine, make_session_factory
 from dbilling.logship.pipeline import ExternalLogging
 from dbilling.models import WorkerHeartbeat
+from dbilling.routeros.client import RouterOsClient
 from dbilling.settings_store import load_logging
+from dbilling.sync.runner import sync_due
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +90,35 @@ class AuditPurger:
             return audit.purge_older_than(db, cfg.audit_retention_days)
 
 
+class Every:
+    """Викликає функцію не частіше, ніж раз на `seconds`."""
+
+    def __init__(self, seconds: float, fn: Callable[[], object]) -> None:
+        self._seconds = seconds
+        self._fn = fn
+        self._last = float("-inf")
+
+    def __call__(self) -> None:
+        now = time.monotonic()
+        if now - self._last >= self._seconds:
+            self._last = now
+            self._fn()
+
+
+def heartbeat_loop(
+    session_factory: sessionmaker[Session],
+    started_at: datetime,
+    interval_sec: float,
+    stop: threading.Event,
+) -> None:
+    while not stop.is_set():
+        try:
+            write_heartbeat(session_factory, started_at)
+        except Exception:
+            log.exception("Помилка запису heartbeat")
+        stop.wait(interval_sec)
+
+
 def run_steps(steps: list[tuple[str, Callable[[], object]]]) -> None:
     """Кожен крок незалежний: збій одного не скасовує інших."""
     for name, step in steps:
@@ -100,15 +132,25 @@ def run_worker(settings: Settings, shipper: ExternalLogging | None = None) -> No
     session_factory = make_session_factory(make_engine(settings.database_url))
     started_at = datetime.now(UTC)
     purger = AuditPurger(session_factory)
+    box = SecretBox(settings.secret_key.get_secret_value())
 
     steps: list[tuple[str, Callable[[], object]]] = [
-        ("heartbeat", lambda: write_heartbeat(session_factory, started_at)),
         ("audit_purge", purger.maybe_run),
+        ("sync", lambda: sync_due(session_factory, box, RouterOsClient)),
     ]
     if shipper is not None:
-        steps.insert(1, ("logging_refresh", lambda: shipper.refresh(session_factory)))
+        refresh = Every(settings.worker_heartbeat_sec, lambda: shipper.refresh(session_factory))
+        steps.insert(0, ("logging_refresh", refresh))
 
-    worker = Worker(tick=lambda: run_steps(steps), interval_sec=settings.worker_heartbeat_sec)
+    # Черга синхронізації перевіряється часто, щоб зміни з UI доходили до роутера за секунди.
+    worker = Worker(tick=lambda: run_steps(steps), interval_sec=settings.sync_poll_sec)
+    stop_heartbeat = threading.Event()
+    heartbeat = threading.Thread(
+        target=heartbeat_loop,
+        args=(session_factory, started_at, settings.worker_heartbeat_sec, stop_heartbeat),
+        name="heartbeat",
+        daemon=True,
+    )
 
     def _on_signal(signum: int, _frame: FrameType | None) -> None:
         log.info("Отримано сигнал, зупиняюсь", extra={"ctx": {"signal": signum}})
@@ -116,8 +158,10 @@ def run_worker(settings: Settings, shipper: ExternalLogging | None = None) -> No
 
     signal.signal(signal.SIGTERM, _on_signal)
     signal.signal(signal.SIGINT, _on_signal)
+    heartbeat.start()
     try:
         worker.run()
     finally:
+        stop_heartbeat.set()
         if shipper is not None:
             shipper.shutdown()
