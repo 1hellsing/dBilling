@@ -236,6 +236,10 @@ table.grid .muted { margin-left: 0; }
 .filters label { margin-top: 0; }
 .filters .field { min-width: 150px; }
 .filters .field.grow { flex: 1; min-width: 240px; }
+/* Ряди всередині фільтрів (журнал): кожен — на всю ширину, кнопки — в кінці ряду. */
+.filters-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; width: 100%; }
+.filters .buttons.end { margin-left: auto; }
+.filters .buttons .btn { height: 41px; display: inline-flex; align-items: center; }
 table.audit tr.detail-row td { padding-top: 0; border-bottom: 1px solid var(--border); }
 table.audit tbody tr:has(+ tr.detail-row) td { border-bottom: none; }
 table.audit details summary { cursor: pointer; color: var(--accent); font-size: 13px; }

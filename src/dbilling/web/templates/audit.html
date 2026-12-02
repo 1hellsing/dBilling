@@ -5,6 +5,7 @@
 <h1>Журнал подій</h1>
 
 <form method="get" action="/audit" class="form filters">
+  <div class="filters-row">
   <div class="field grow">
     <label for="q">Пошук</label>
     <input id="q" name="q" type="text" value="{{ flt.q }}" placeholder="користувач, IP, об'єкт, помилка…">
@@ -39,6 +40,8 @@
       <option value="error" {% if flt.result == "error" %}selected{% endif %}>помилка</option>
     </select>
   </div>
+  </div>
+  <div class="filters-row">
   <div class="field">
     <label for="date_from">З дати</label>
     <input id="date_from" name="date_from" type="date" value="{{ flt.date_from or '' }}">
@@ -48,9 +51,10 @@
     <input id="date_to" name="date_to" type="date" value="{{ flt.date_to or '' }}">
   </div>
   {% if flt.object_id %}<input type="hidden" name="object_id" value="{{ flt.object_id }}">{% endif %}
-  <div class="field buttons">
+  <div class="field buttons end">
     <button type="submit" class="btn btn-primary">Знайти</button>
     <a class="btn" href="/audit">Скинути</a>
+  </div>
   </div>
 </form>
 
