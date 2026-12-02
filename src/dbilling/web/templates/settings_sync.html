@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Синхронізація з MikroTik — dBilling{% endblock %}
+{% block content %}
+<h1>Синхронізація з MikroTik</h1>
+<p class="muted-block">
+  Зміни з інтерфейсу (новий хост, вимкнення, зміна швидкості) йдуть на роутер одразу, за кілька секунд.
+  Крім того, кожен увімкнений роутер періодично повністю перевіряється: так виправляються розбіжності,
+  зроблені на роутері вручну. Кожна перевірка — це кілька запитів REST API, і кожен з них MikroTik
+  записує у свій лог як вхід і вихід користувача. Зміни діють з наступного кроку фонового процесу, без перезапуску.
+</p>
+
+{% if saved %}<div class="alert info">Налаштування збережено.</div>{% endif %}
+{% for e in errors %}<div class="alert error" role="alert">{{ e }}</div>{% endfor %}
+
+<form method="post" action="/settings/sync" class="form settings-form">
+  <input type="hidden" name="csrf_token" value="{{ user.csrf_token }}">
+  <fieldset>
+    <legend>Інтервали, секунди</legend>
+    <div class="form-row">
+      <div class="field">
+        <label for="full_check_sec">Повна перевірка роутерів</label>
+        <input id="full_check_sec" name="full_check_sec" type="number" min="30" max="86400" value="{{ v.full_check_sec }}" required>
+        <span class="hint">30–86400; типово {{ defaults.full_check_sec }} (5 хв)</span>
+      </div>
+      <div class="field">
+        <label for="retry_min_sec">Перший повтор після помилки</label>
+        <input id="retry_min_sec" name="retry_min_sec" type="number" min="5" max="3600" value="{{ v.retry_min_sec }}" required>
+        <span class="hint">далі щоразу вдвічі довше; типово {{ defaults.retry_min_sec }}</span>
+      </div>
+      <div class="field">
+        <label for="retry_max_sec">Найдовший інтервал повторів</label>
+        <input id="retry_max_sec" name="retry_max_sec" type="number" min="5" max="86400" value="{{ v.retry_max_sec }}" required>
+        <span class="hint">типово {{ defaults.retry_max_sec }} (10 хв)</span>
+      </div>
+      <div class="field">
+        <label for="timeout_sec">Таймаут відповіді роутера</label>
+        <input id="timeout_sec" name="timeout_sec" type="number" min="5" max="120" value="{{ v.timeout_sec }}" required>
+        <span class="hint">5–120; типово {{ defaults.timeout_sec }}</span>
+      </div>
+    </div>
+  </fieldset>
+
+  <div class="buttons">
+    <button type="submit" class="btn btn-primary">Зберегти</button>
+  </div>
+</form>
+{% endblock %}

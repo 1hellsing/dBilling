@@ -64,7 +64,6 @@ ROUTER_LABELS = {
     "allow_list_name": "Address-list доступу",
     "internal_list_name": "Список внутрішніх мереж",
     "mangle_anchor_comment": "Comment правила-якоря",
-    "sync_interval_sec": "Інтервал перевірки",
 }
 DHCP_LABELS = {
     "subnet": "Підмережа",
@@ -98,7 +97,6 @@ class RouterForm(BaseModel):
     allow_list_name: str = Field(default="ALLOW", pattern=LIST_NAME_PATTERN)
     internal_list_name: str = Field(default="internal_networks", pattern=LIST_NAME_PATTERN)
     mangle_anchor_comment: str = Field(default="dbl:anchor", min_length=1, max_length=128)
-    sync_interval_sec: int = Field(default=300, ge=30, le=86400)
     enabled: bool = True
 
     @field_validator("rest_url")

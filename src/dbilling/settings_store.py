@@ -11,6 +11,7 @@ from dbilling import audit
 from dbilling.models import AppSetting
 
 KEY_LOGGING = "logging"
+KEY_SYNC = "sync"
 
 Protocol = Literal["udp", "tcp"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
@@ -55,6 +56,36 @@ class LoggingConfig(BaseModel):
         return self
 
 
+class SyncConfig(BaseModel):
+    """Як часто dBilling звертається до роутерів MikroTik."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    # Повна перевірка кожного увімкненого роутера (зміни з UI йдуть одразу, без очікування).
+    full_check_sec: int = Field(default=300, ge=30, le=86400)
+    # Після помилки повтор через retry_min_sec, далі вдвічі довше, але не більше retry_max_sec.
+    retry_min_sec: int = Field(default=30, ge=5, le=3600)
+    retry_max_sec: int = Field(default=600, ge=5, le=86400)
+    # Скільки чекати на відповідь роутера під час синхронізації.
+    timeout_sec: int = Field(default=20, ge=5, le=120)
+
+    @model_validator(mode="after")
+    def _retry_order(self) -> Self:
+        if self.retry_max_sec < self.retry_min_sec:
+            raise ValueError("найдовший інтервал повторів не може бути меншим за перший")
+        return self
+
+
+def load_sync(db: Session) -> SyncConfig:
+    row = db.get(AppSetting, KEY_SYNC)
+    if row is None:
+        return SyncConfig()
+    try:
+        return SyncConfig.model_validate(row.value)
+    except ValidationError:
+        return SyncConfig()
+
+
 def load_logging(db: Session) -> tuple[LoggingConfig, datetime | None]:
     row = db.get(AppSetting, KEY_LOGGING)
     if row is None:
@@ -79,12 +110,39 @@ def save_logging(
     actor_ip: str | None,
     now: datetime | None = None,
 ) -> None:
-    now = now or datetime.now(UTC)
     before, _ = load_logging(db)
-    row = db.get(AppSetting, KEY_LOGGING)
+    _save(db, KEY_LOGGING, "Журнал і логування", before, cfg, actor, actor_role, actor_ip, now)
+
+
+def save_sync(
+    db: Session,
+    cfg: SyncConfig,
+    *,
+    actor: str,
+    actor_role: str | None,
+    actor_ip: str | None,
+    now: datetime | None = None,
+) -> None:
+    before = load_sync(db)
+    _save(db, KEY_SYNC, "Синхронізація з MikroTik", before, cfg, actor, actor_role, actor_ip, now)
+
+
+def _save(
+    db: Session,
+    key: str,
+    label: str,
+    before: BaseModel,
+    cfg: BaseModel,
+    actor: str,
+    actor_role: str | None,
+    actor_ip: str | None,
+    now: datetime | None,
+) -> None:
+    now = now or datetime.now(UTC)
+    row = db.get(AppSetting, key)
     value = cfg.model_dump()
     if row is None:
-        db.add(AppSetting(key=KEY_LOGGING, value=value, updated_at=now, updated_by=actor))
+        db.add(AppSetting(key=key, value=value, updated_at=now, updated_by=actor))
     else:
         row.value = value
         row.updated_at = now
@@ -98,8 +156,8 @@ def save_logging(
         actor_ip=actor_ip,
         action="settings.update",
         object_type="setting",
-        object_id=KEY_LOGGING,
-        object_label="Журнал і логування",
+        object_id=key,
+        object_label=label,
         before={k: old.get(k) for k in sorted(changed)},
         after={k: value[k] for k in sorted(changed)},
         now=now,

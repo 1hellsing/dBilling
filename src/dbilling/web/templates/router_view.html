@@ -48,7 +48,7 @@
     {% elif router.last_sync_status == "ok" %}<span class="badge ok">OK</span>
     {% elif router.last_sync_status == "partial" %}<span class="badge warn">з помилками</span> {{ router.last_sync_error }}
     {% else %}<span class="badge fail">помилка</span> {{ router.last_sync_error }}{% endif %}
-    {% if router.last_sync_at %}<span class="muted">{{ router.last_sync_at | dt }}; повна перевірка кожні {{ router.sync_interval_sec }} с</span>{% endif %}
+    {% if router.last_sync_at %}<span class="muted">{{ router.last_sync_at | dt }}; повна перевірка кожні {{ full_check_sec }} с (<a href="/settings/sync">налаштування</a>)</span>{% endif %}
     {% if pending_jobs %}<br><span class="muted">запитів у черзі: {{ pending_jobs }}</span>{% endif %}
     {% if error_hosts %}<br><a href="/hosts?router_id={{ router.id }}&amp;sync=error">Хостів з помилками синхронізації: {{ error_hosts }}</a>{% endif %}
   </td></tr>

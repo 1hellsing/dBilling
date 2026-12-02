@@ -7,14 +7,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from dbilling.models import Host, Router, SyncJob
-
-BACKOFF_MIN_SEC = 30
-BACKOFF_MAX_SEC = 600
+from dbilling.settings_store import SyncConfig, load_sync
 
 
-def backoff(attempts: int) -> timedelta:
-    """30 с, 60 с, 120 с, ... але не більше 10 хв."""
-    return timedelta(seconds=min(BACKOFF_MIN_SEC * 2 ** max(attempts - 1, 0), BACKOFF_MAX_SEC))
+def backoff(attempts: int, cfg: SyncConfig) -> timedelta:
+    """retry_min_sec, удвічі довше після кожної невдачі, але не більше retry_max_sec."""
+    seconds = cfg.retry_min_sec * 2 ** min(max(attempts - 1, 0), 20)
+    return timedelta(seconds=min(seconds, cfg.retry_max_sec))
 
 
 def request_sync(
@@ -78,14 +77,13 @@ def due_router_ids(db: Session, now: datetime) -> list[int]:
         select(SyncJob.id).where(SyncJob.router_id == Router.id, SyncJob.run_after <= now).exists()
     )
     routers = db.execute(
-        select(Router.id, Router.last_sync_at, Router.sync_interval_sec).where(
-            Router.enabled.is_(True)
-        )
+        select(Router.id, Router.last_sync_at).where(Router.enabled.is_(True))
     ).all()
+    interval = timedelta(seconds=load_sync(db).full_check_sec)
     with_jobs = set(db.scalars(select(Router.id).where(Router.enabled.is_(True), has_job)))
     due: list[int] = []
-    for rid, last, interval in routers:
-        if rid in with_jobs or last is None or last + timedelta(seconds=interval) <= now:
+    for rid, last in routers:
+        if rid in with_jobs or last is None or last + interval <= now:
             due.append(rid)
     return due
 

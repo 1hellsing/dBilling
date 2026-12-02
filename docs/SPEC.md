@@ -47,7 +47,7 @@ dBilling — внутрішній веб-сервіс, що замінює Ubill
 Кабінет не існує без поверху, поверх — без будівлі. Видалення заборонене, якщо є прив'язані хости.
 
 ### Роутери та мережі
-- `router` — id, name, rest_url (`https://host:port`), username, password (шифрується ключем з `.env`), ca_bundle (перевірка TLS роутера), queue_mode (`simple` | `pcq`), allow_list_name (за замовч. `ALLOW`), internal_list_name (за замовч. `internal_networks`, **лише читається, сервіс його не змінює**), mangle_anchor_comment, sync_interval_sec (за замовч. 300), enabled, last_sync_at, last_sync_status, last_sync_error.
+- `router` — id, name, rest_url (`https://host:port`), username, password (шифрується ключем з `.env`), ca_bundle (перевірка TLS роутера), queue_mode (`simple` | `pcq`), allow_list_name (за замовч. `ALLOW`), internal_list_name (за замовч. `internal_networks`, **лише читається, сервіс його не змінює**), mangle_anchor_comment, enabled, last_sync_at, last_sync_status, last_sync_error.
 - `dhcp_server` — id, router_id, ros_name (ім'я на роутері, напр. `defconf`), interface (зчитується з роутера), subnet (CIDR), gateway, alloc_start, alloc_end, excluded (список IP/діапазонів), enabled.
 - `isp` — id, router_id, name (напр. «ISP2»), routing_table (вибирається зі списку `/routing/table` роутера).
 
@@ -128,7 +128,7 @@ dBilling — внутрішній веб-сервіс, що замінює Ubill
 
 ### 4.6. Коли запускається синхронізація
 1. **Після зміни в UI** — задача лише для відповідного хоста (чи тарифу). Ставиться в ту ж транзакцію, що й зміна в БД, тому зміна не загубиться.
-2. **Періодично** — повний reconcile кожні `sync_interval_sec`.
+2. **Періодично** — повний reconcile раз на `full_check_sec` (спільне налаштування `app_setting` "sync", за замовч. 300; там же повтори після помилок і таймаут).
 3. **Вручну** — кнопка «Синхронізувати» для хоста або роутера (admin).
 
 Синхронізація кожного роутера виконується строго послідовно (advisory lock у PostgreSQL). Worker перевіряє чергу кожні 2 с (`DBL_SYNC_POLL_SEC`), heartbeat пише в окремому потоці. Якщо роутер недоступний, задачі повторюються з наростаючою затримкою (30 с, 60 с, … до 10 хв), у хоста статус `pending`.

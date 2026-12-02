@@ -149,7 +149,6 @@ class Router(Base):
     allow_list_name: Mapped[str] = mapped_column(String(63), default="ALLOW")
     internal_list_name: Mapped[str] = mapped_column(String(63), default="internal_networks")
     mangle_anchor_comment: Mapped[str] = mapped_column(String(128), default="dbl:anchor")
-    sync_interval_sec: Mapped[int] = mapped_column(Integer, default=300)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_check_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
     last_check_ok: Mapped[bool | None] = mapped_column(Boolean)

@@ -41,7 +41,7 @@
         </td>
         <td class="mono">
           {% if known %}
-            {{ known.alloc_start }} – {{ known.alloc_end }}
+            <span class="range-text">{{ known.alloc_start }} – {{ known.alloc_end }}</span>
             <a class="btn-link" href="/routers/{{ router.id }}/dhcp/{{ known.id }}">змінити</a>
           {% elif d.subnet %}
             <input type="text" name="range_{{ d.name }}" value="{{ ranges.get(d.name, '') }}"

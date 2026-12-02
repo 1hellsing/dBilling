@@ -30,6 +30,7 @@ from dbilling.web.routes import (
     routers,
     settings,
     settings_logging,
+    settings_sync,
     status,
     tariffs,
 )
@@ -106,6 +107,7 @@ def create_app(
         routers,
         settings,
         settings_logging,
+        settings_sync,
     ):
         app.include_router(module.router)
 

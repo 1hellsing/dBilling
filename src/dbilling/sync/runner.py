@@ -20,6 +20,7 @@ from dbilling.catalog.routers import ClientFactory, connection
 from dbilling.crypto import SecretBox
 from dbilling.models import DhcpServer, Host, Isp, Router, SyncJob, Tariff
 from dbilling.routeros.client import RouterConnection, RouterError
+from dbilling.settings_store import load_sync
 from dbilling.sync import apply, jobs
 from dbilling.sync.plan import HostSpec, Op, Plan, RouterSpec, TariffSpec, make_plan
 from dbilling.sync.ros import Owner
@@ -27,7 +28,6 @@ from dbilling.sync.ros import Owner
 log = logging.getLogger(__name__)
 
 ACTOR = "reconciler"
-SYNC_TIMEOUT_SEC = 20.0
 # Простір ключів advisory lock PostgreSQL (другий ключ — id роутера).
 _LOCK_NAMESPACE = 0x0DB1
 
@@ -113,7 +113,7 @@ def load_snapshot(db: Session, router_id: int, box: SecretBox) -> Snapshot | Non
     ).all()
     return Snapshot(
         router=spec,
-        conn=replace(connection(r, box), timeout_sec=SYNC_TIMEOUT_SEC),
+        conn=replace(connection(r, box), timeout_sec=float(load_sync(db).timeout_sec)),
         hosts=hosts,
         tariffs=tariffs,
         max_job_id=max((j.id for j in job_rows), default=None),
@@ -285,9 +285,10 @@ def _retry_jobs(db: Session, snap: Snapshot, now: datetime) -> None:
             SyncJob.router_id == snap.router.id, SyncJob.id <= (snap.max_job_id or 0)
         )
     )
+    cfg = load_sync(db)
     for job in pending:
         job.attempts += 1
-        job.run_after = now + jobs.backoff(job.attempts)
+        job.run_after = now + jobs.backoff(job.attempts, cfg)
 
 
 @contextmanager

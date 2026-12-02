@@ -109,7 +109,6 @@ def test_admin_router_flow(client: TestClient, db: Session, ros: FakeRouterOS) -
             "allow_list_name": "ALLOW",
             "internal_list_name": "internal_networks",
             "mangle_anchor_comment": "dbl:anchor",
-            "sync_interval_sec": "300",
         },
     )
     assert created.status_code == 303

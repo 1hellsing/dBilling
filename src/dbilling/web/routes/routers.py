@@ -12,6 +12,7 @@ from dbilling.catalog import routers as svc
 from dbilling.catalog.common import ValidationFailed, snapshot
 from dbilling.models import DhcpServer, Host, Isp, Router
 from dbilling.routeros import discovery
+from dbilling.settings_store import load_sync
 from dbilling.sync import jobs
 from dbilling.web.deps import (
     AdminDep,
@@ -54,6 +55,7 @@ def _router_page(
 ) -> Response:
     db = object_session(r)
     pending = jobs.pending_jobs(db, r.id) if db else 0
+    full_check_sec = load_sync(db).full_check_sec if db else None
     error_hosts = 0
     if db is not None:
         stmt = (
@@ -71,6 +73,7 @@ def _router_page(
             "info": info,
             "pending_jobs": pending,
             "error_hosts": error_hosts,
+            "full_check_sec": full_check_sec,
         },
         status_code=status,
     )
@@ -97,7 +100,6 @@ def router_new(request: Request, user: AdminDep) -> Response:
         "allow_list_name": "ALLOW",
         "internal_list_name": "internal_networks",
         "mangle_anchor_comment": "dbl:anchor",
-        "sync_interval_sec": 300,
         "enabled": True,
     }
     return _router_form(request, defaults, None)

@@ -186,7 +186,6 @@ def test_router_password_encrypted_and_never_audited(db: Session) -> None:
         ({"ca_pem": "not a cert"}, "PEM"),
         ({"allow_list_name": "bad name"}, "Address-list доступу"),
         ({"mangle_anchor_comment": 'a"b'}, "лапок"),
-        ({"sync_interval_sec": "5"}, "Інтервал"),
     ],
 )
 def test_router_validation(db: Session, over: dict[str, Any], message: str) -> None:
