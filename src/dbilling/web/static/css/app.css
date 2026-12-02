@@ -174,9 +174,18 @@ form.inline { display: inline; margin: 0; }
   width: 100%; padding: 8px 10px; font: inherit;
   border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);
 }
+/* Однакова висота полів і списків (інакше select на піксель нижчий). */
+.form input[type="text"], .form input[type="password"], .form input[type="number"],
+.form input[type="date"], .form select, .form-row .field.no-label > .btn { height: 41px; }
 .form input:focus, .form select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .form .btn-primary { margin-top: 18px; }
-.form-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+/* Поля в ряду вирівнюються за верхом: підказка під полем не зсуває його вгору.
+   Поле без підпису (кнопка, прапорець) отримує невидимий підпис тієї ж висоти. */
+.form-row { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.form-row .field.no-label::before {
+  content: "\00a0"; display: block; font-weight: 600; font-size: 13px; margin: 12px 0 4px;
+}
+.form-row .field.no-label > label.check { display: inline-flex; align-items: center; min-height: 40px; margin: 0; }
 .form-row .field { min-width: 160px; }
 .form-row .field.grow { flex: 1; min-width: 320px; }
 .form-row .field.wide { min-width: 300px; }

@@ -90,7 +90,7 @@
         <label for="ip">IP-адреса</label>
         <input id="ip" name="ip" type="text" value="{{ v.ip or '' }}" placeholder="перший вільний" spellcheck="false">
       </div>
-      <div class="field">
+      <div class="field no-label">
         <button type="submit" name="op" value="suggest" class="btn" formnovalidate>Підібрати вільний IP</button>
       </div>
     </div>
@@ -164,7 +164,7 @@
       {% set name = custom_prefix ~ f.key %}
       {% set value = v.get(name) %}
       {% if f.type == "bool" %}
-        <div class="field"><label class="check"><input type="checkbox" name="{{ name }}" {% if value and value not in ("", "0", "false") %}checked{% endif %}> {{ f.label }}</label></div>
+        <div class="field no-label"><label class="check"><input type="checkbox" name="{{ name }}" {% if value and value not in ("", "0", "false") %}checked{% endif %}> {{ f.label }}</label></div>
       {% elif f.type == "select" %}
         <div class="field">
           <label for="{{ name }}">{{ f.label }}</label>
