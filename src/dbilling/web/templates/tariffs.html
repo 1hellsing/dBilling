@@ -11,7 +11,7 @@
   <thead>
     <tr>
       <th>Назва</th><th>До користувача</th><th>Від користувача</th><th>Гарантована</th>
-      <th>Burst</th><th>Address-list (PCQ)</th>{% if user.is_admin %}<th></th>{% endif %}
+      <th>Burst</th><th>Address-list (PCQ)</th><th>Хостів</th>{% if user.is_admin %}<th></th>{% endif %}
     </tr>
   </thead>
   <tbody>
@@ -28,6 +28,7 @@
         {% else %}—{% endif %}
       </td>
       <td class="mono">{{ t.address_list_name }}</td>
+      <td>{% if counts.get(t.id) %}<a href="/hosts?tariff_id={{ t.id }}">{{ counts[t.id] }}</a>{% else %}0{% endif %}</td>
       {% if user.is_admin %}
       <td class="actions">
         <a class="btn" href="/tariffs/{{ t.id }}">Змінити</a>
@@ -36,7 +37,7 @@
       {% endif %}
     </tr>
   {% else %}
-    <tr><td colspan="7" class="empty">Профілів ще немає.</td></tr>
+    <tr><td colspan="8" class="empty">Профілів ще немає.</td></tr>
   {% endfor %}
   </tbody>
 </table>

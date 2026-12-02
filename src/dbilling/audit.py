@@ -77,6 +77,10 @@ def _log_fields(ev: AuditEvent) -> dict[str, Any]:
         fields["error"] = ev.error
     if ev.details:
         fields["details"] = ev.details
+        # Окремі поля, щоб у Graylog фільтрувати події за IP і MAC хоста.
+        for key in ("host_ip", "host_mac"):
+            if key in ev.details:
+                fields[key] = ev.details[key]
     return {k: v for k, v in fields.items() if v is not None}
 
 

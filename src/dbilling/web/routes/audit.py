@@ -49,9 +49,5 @@ def audit_page(
             "base_qs": base_qs,
             "actions": audit_query.distinct_values(db, AuditEvent.action),
             "object_types": audit_query.distinct_values(db, AuditEvent.object_type),
-            "action_labels": audit_query.ACTION_LABELS,
-            "reason_labels": audit_query.REASON_LABELS,
-            "diff": audit_query.diff,
-            "pretty": audit_query.pretty,
         },
     )

@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Хости — dBilling{% endblock %}
+{% macro th(key, label) %}
+  <th><a class="sort {{ 'active' if flt.sort == key }}" href="/hosts?{{ sort_qs(key) }}">{{ label }}{% if flt.sort == key %} {{ "↓" if flt.desc else "↑" }}{% endif %}</a></th>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <h1>Хости</h1>
+  {% if user.is_admin %}<a class="btn btn-primary" href="/hosts/new">Додати хост</a>{% endif %}
+</div>
+
+<form method="get" action="/hosts" class="form filters">
+  <div class="field grow">
+    <label for="q">Пошук</label>
+    <input id="q" name="q" type="text" value="{{ flt.q }}" autofocus
+           placeholder="hostname, IP, MAC, ПІБ, кабінет, примітки…">
+  </div>
+  <div class="field">
+    <label for="state">Стан</label>
+    <select id="state" name="state">
+      {% for code, label in states.items() %}
+      <option value="{{ code }}" {% if flt.state == code %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="building_id">Будівля</label>
+    <select id="building_id" name="building_id">
+      <option value="">усі</option>
+      {% for b in buildings %}
+      <option value="{{ b.id }}" {% if flt.building_id == b.id %}selected{% endif %}>{{ b.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="floor_id">Поверх</label>
+    <select id="floor_id" name="floor_id" data-filter-by="building_id">
+      <option value="">усі</option>
+      {% for b in buildings %}{% for f in b.floors %}
+      <option value="{{ f.id }}" data-tags="building_id:{{ b.id }}" {% if flt.floor_id == f.id %}selected{% endif %}>{{ b.name }} / {{ f.name }}</option>
+      {% endfor %}{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="room_id">Кабінет</label>
+    <select id="room_id" name="room_id" data-filter-by="building_id floor_id">
+      <option value="">усі</option>
+      {% for b in buildings %}{% for f in b.floors %}
+      <optgroup label="{{ b.name }} / {{ f.name }}">
+        {% for r in f.rooms %}
+        <option value="{{ r.id }}" data-tags="building_id:{{ b.id }} floor_id:{{ f.id }}" {% if flt.room_id == r.id %}selected{% endif %}>{{ r.name }}</option>
+        {% endfor %}
+      </optgroup>
+      {% endfor %}{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="tariff_id">Швидкість</label>
+    <select id="tariff_id" name="tariff_id">
+      <option value="">усі</option>
+      {% for t in tariffs %}
+      <option value="{{ t.id }}" {% if flt.tariff_id == t.id %}selected{% endif %}>{{ t.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="isp">ISP</label>
+    <select id="isp" name="isp">
+      <option value="">усі</option>
+      <option value="none" {% if flt.isp == "none" %}selected{% endif %}>основний канал</option>
+      {% for r in routers %}{% for i in r.isps %}
+      <option value="{{ i.id }}" {% if flt.isp == i.id | string %}selected{% endif %}>{{ i.name }}{% if routers | length > 1 %} ({{ r.name }}){% endif %}</option>
+      {% endfor %}{% endfor %}
+    </select>
+  </div>
+  {% if routers | length > 1 %}
+  <div class="field">
+    <label for="router_id">Роутер</label>
+    <select id="router_id" name="router_id">
+      <option value="">усі</option>
+      {% for r in routers %}
+      <option value="{{ r.id }}" {% if flt.router_id == r.id %}selected{% endif %}>{{ r.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
+  <div class="field">
+    <label for="dhcp_server_id">DHCP-сервер</label>
+    <select id="dhcp_server_id" name="dhcp_server_id">
+      <option value="">усі</option>
+      {% for r in routers %}{% for d in r.dhcp_servers %}
+      <option value="{{ d.id }}" {% if flt.dhcp_server_id == d.id %}selected{% endif %}>{{ d.ros_name }}{% if routers | length > 1 %} ({{ r.name }}){% endif %}</option>
+      {% endfor %}{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="sync">Синхронізація</label>
+    <select id="sync" name="sync">
+      <option value="">усі</option>
+      {% for code, label in sync_labels.items() %}
+      <option value="{{ code }}" {% if flt.sync == code %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% if flt.sort != "hostname" %}<input type="hidden" name="sort" value="{{ flt.sort }}">{% endif %}
+  {% if flt.desc %}<input type="hidden" name="desc" value="1">{% endif %}
+  <div class="field buttons">
+    <button type="submit" class="btn btn-primary">Знайти</button>
+    <a class="btn" href="/hosts">Скинути</a>
+  </div>
+</form>
+
+<p class="muted-block">Знайдено: {{ found.total }}</p>
+
+<table class="grid hosts">
+  <thead>
+    <tr>
+      {{ th("state", "Стан") }}
+      {{ th("hostname", "Hostname") }}
+      {{ th("ip", "IP") }}
+      {{ th("mac", "MAC") }}
+      {{ th("location", "Локація") }}
+      {{ th("owner", "Відповідальний") }}
+      {{ th("tariff", "Швидкість") }}
+      {{ th("isp", "ISP") }}
+      {{ th("sync", "Синхр.") }}
+    </tr>
+  </thead>
+  <tbody>
+  {% for h in found.hosts %}
+    <tr class="{{ 'inactive' if h.archived or not h.enabled }}">
+      <td>
+        {% if h.archived %}<span class="badge">архів</span>
+        {% elif h.enabled %}<span class="badge ok">увімк.</span>
+        {% else %}<span class="badge fail">вимк.</span>{% endif %}
+      </td>
+      <td><a href="/hosts/{{ h.id }}"><strong>{{ h.hostname }}</strong></a></td>
+      <td class="mono nowrap">{{ h.ip }}</td>
+      <td class="mono nowrap">{{ h.mac }}</td>
+      <td>{{ h.room.floor.building.name }} / {{ h.room.floor.name }} / {{ h.room.name }}</td>
+      <td>{{ h.owner_name }}</td>
+      <td class="nowrap">{{ h.tariff.name }}</td>
+      <td>{{ h.isp.name if h.isp else "—" }}</td>
+      <td>
+        {% if h.sync_status == "ok" %}<span class="badge ok" title="{{ h.synced_at | dt }}">OK</span>
+        {% elif h.sync_status == "error" %}<span class="badge fail" title="{{ h.sync_error or '' }}">помилка</span>
+        {% else %}<span class="badge warn">очікує</span>{% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="empty">Хостів не знайдено.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if found.pages > 1 %}
+<nav class="pager">
+  {% if found.page > 1 %}
+    <a class="btn" href="/hosts?{{ page_qs }}{{ '&' if page_qs }}page={{ found.page - 1 }}">← Назад</a>
+  {% endif %}
+  <span class="muted">сторінка {{ found.page }} з {{ found.pages }}</span>
+  {% if found.page < found.pages %}
+    <a class="btn" href="/hosts?{{ page_qs }}{{ '&' if page_qs }}page={{ found.page + 1 }}">Далі →</a>
+  {% endif %}
+</nav>
+{% endif %}
+{% endblock %}

@@ -24,6 +24,13 @@ ACTION_LABELS = {
     "settings.update": "Змінено налаштування",
     "audit.purged": "Очищено старий журнал",
     "logging.test": "Тест відправки логів",
+    "host.create": "Додано хост",
+    "host.update": "Змінено хост",
+    "host.enable": "Хост увімкнено",
+    "host.disable": "Хост вимкнено",
+    "host.delete": "Хост перенесено в архів",
+    "host.restore": "Хост відновлено з архіву",
+    "host.purge": "Хост видалено остаточно",
 }
 
 REASON_LABELS = {

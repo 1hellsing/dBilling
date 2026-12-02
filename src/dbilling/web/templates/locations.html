@@ -57,8 +57,9 @@
           {% for r in f.rooms %}
             {% if user.is_admin %}
             <details class="popover chip-popover">
-              <summary class="chip" title="{{ r.notes }}">{{ r.name }}</summary>
+              <summary class="chip" title="{{ r.notes }}">{{ r.name }}{% if room_hosts.get(r.id) %}<span class="room-count">{{ room_hosts[r.id] }}</span>{% endif %}</summary>
               <div class="popover-body">
+                {% if room_hosts.get(r.id) %}<p><a href="/hosts?room_id={{ r.id }}">Хости кабінету: {{ room_hosts[r.id] }}</a></p>{% endif %}
                 <form method="post" action="/locations/rooms/{{ r.id }}" class="form">
                   {{ csrf(user) }}
                   <label>Назва кабінету</label><input name="name" type="text" value="{{ r.name }}" required>
@@ -70,7 +71,7 @@
               </div>
             </details>
             {% else %}
-            <span class="chip" title="{{ r.notes }}">{{ r.name }}</span>
+            <a class="chip" href="/hosts?room_id={{ r.id }}" title="{{ r.notes }}">{{ r.name }}{% if room_hosts.get(r.id) %}<span class="room-count">{{ room_hosts[r.id] }}</span>{% endif %}</a>
             {% endif %}
           {% else %}
             <span class="muted">кабінетів немає</span>

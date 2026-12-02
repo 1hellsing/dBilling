@@ -7,7 +7,7 @@ from fastapi import Request
 from fastapi.templating import Jinja2Templates
 from starlette.responses import Response
 
-from dbilling import __version__
+from dbilling import __version__, audit_query
 from dbilling.models import ROLE_ADMIN, ROLE_VIEWER
 from dbilling.rates import format_rate, human_rate
 
@@ -21,6 +21,10 @@ templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.globals["app_version"] = __version__
 templates.env.globals["role_labels"] = ROLE_LABELS
 templates.env.globals["queue_mode_labels"] = QUEUE_MODE_LABELS
+templates.env.globals["action_labels"] = audit_query.ACTION_LABELS
+templates.env.globals["reason_labels"] = audit_query.REASON_LABELS
+templates.env.globals["audit_diff"] = audit_query.diff
+templates.env.globals["pretty"] = audit_query.pretty
 templates.env.filters["rate"] = human_rate
 templates.env.filters["ros_rate"] = format_rate
 

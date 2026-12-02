@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -14,9 +14,19 @@ from dbilling.catalog.common import (
     require_name,
     snapshot,
 )
-from dbilling.models import Building, Floor, Room
+from dbilling.hosts import refs
+from dbilling.models import Building, Floor, Host, Room
 
 IN_USE = "неможливо видалити: є прив'язані хости"
+
+
+def _building_hosts(building_id: int) -> ColumnElement[bool]:
+    rooms = select(Room.id).join(Room.floor).where(Floor.building_id == building_id)
+    return Host.room_id.in_(rooms)
+
+
+def _floor_hosts(floor_id: int) -> ColumnElement[bool]:
+    return Host.room_id.in_(select(Room.id).where(Room.floor_id == floor_id))
 
 
 def list_buildings(db: Session) -> Sequence[Building]:
@@ -90,12 +100,15 @@ def update_building(
     old, new = only_changed(before, snapshot(b))
     if new:
         record(db, actor, "building.update", "building", b.id, b.name, before=old, after=new)
+        if "name" in new:
+            refs.reindex(db, _building_hosts(b.id))
     _commit_or(db, f"будівля «{name}» вже існує")
     return b
 
 
 def delete_building(db: Session, actor: Actor, building_id: int) -> None:
     b = _get(db, Building, building_id, "будівлю")
+    refs.ensure_unused(db, _building_hosts(b.id))
     record(db, actor, "building.delete", "building", b.id, b.name, before=snapshot(b))
     db.delete(b)
     _commit_or(db, IN_USE)
@@ -136,12 +149,15 @@ def update_floor(db: Session, actor: Actor, floor_id: int, *, name: str, sort_or
     old, new = only_changed(before, snapshot(f))
     if new:
         record(db, actor, "floor.update", "floor", f.id, floor_label(f), before=old, after=new)
+        if "name" in new:
+            refs.reindex(db, _floor_hosts(f.id))
     _commit_or(db, f"поверх «{name}» у цій будівлі вже існує")
     return f
 
 
 def delete_floor(db: Session, actor: Actor, floor_id: int) -> None:
     f = _get(db, Floor, floor_id, "поверх")
+    refs.ensure_unused(db, _floor_hosts(f.id))
     record(db, actor, "floor.delete", "floor", f.id, floor_label(f), before=snapshot(f))
     db.delete(f)
     _commit_or(db, IN_USE)
@@ -178,12 +194,15 @@ def update_room(db: Session, actor: Actor, room_id: int, *, name: str, notes: st
     old, new = only_changed(before, snapshot(r))
     if new:
         record(db, actor, "room.update", "room", r.id, room_label(r), before=old, after=new)
+        if "name" in new:
+            refs.reindex(db, Host.room_id == r.id)
     _commit_or(db, f"кабінет «{name}» на цьому поверсі вже існує")
     return r
 
 
 def delete_room(db: Session, actor: Actor, room_id: int) -> None:
     r = _get(db, Room, room_id, "кабінет")
+    refs.ensure_unused(db, Host.room_id == r.id)
     record(db, actor, "room.delete", "room", r.id, room_label(r), before=snapshot(r))
     db.delete(r)
     _commit_or(db, IN_USE)

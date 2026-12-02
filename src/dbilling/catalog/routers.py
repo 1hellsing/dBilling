@@ -19,7 +19,8 @@ from dbilling.catalog.common import (
     snapshot,
 )
 from dbilling.crypto import SecretBox
-from dbilling.models import DhcpServer, Isp, Router
+from dbilling.hosts import refs
+from dbilling.models import DhcpServer, Host, Isp, Router
 from dbilling.routeros import discovery
 from dbilling.routeros.client import (
     RouterConnection,
@@ -173,6 +174,7 @@ def update_router(
 
 def delete_router(db: Session, actor: Actor, router_id: int) -> None:
     r = get_router(db, router_id)
+    refs.ensure_unused(db, Host.router_id == r.id)
     record(db, actor, "router.delete", "router", r.id, r.name, before=router_snapshot(r))
     db.delete(r)
     db.commit()
@@ -389,6 +391,7 @@ def delete_dhcp(db: Session, actor: Actor, dhcp_id: int) -> None:
     d = db.get(DhcpServer, dhcp_id)
     if d is None:
         raise ValidationFailed(["DHCP-сервер не знайдено"])
+    refs.ensure_unused(db, Host.dhcp_server_id == d.id)
     record(db, actor, "dhcp_server.delete", "dhcp_server", d.id, _dhcp_label(d.router, d),
            before=snapshot(d))  # fmt: skip
     db.delete(d)
@@ -444,6 +447,8 @@ def update_isp(db: Session, actor: Actor, isp_id: int, data: dict[str, Any]) -> 
     if new:
         record(db, actor, "isp.update", "isp", isp.id, f"{isp.router.name} / {isp.name}",
                before=old, after=new)  # fmt: skip
+        if "name" in new:
+            refs.reindex(db, Host.isp_id == isp.id)
     db.commit()
     return isp
 
@@ -452,6 +457,7 @@ def delete_isp(db: Session, actor: Actor, isp_id: int) -> None:
     isp = db.get(Isp, isp_id)
     if isp is None:
         raise ValidationFailed(["ISP не знайдено"])
+    refs.ensure_unused(db, Host.isp_id == isp.id)
     record(db, actor, "isp.delete", "isp", isp.id, f"{isp.router.name} / {isp.name}",
            before=snapshot(isp))  # fmt: skip
     db.delete(isp)

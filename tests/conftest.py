@@ -169,6 +169,19 @@ class FakeRouterOS:
             "/rest/ip/pool": [{"name": "dhcp", "ranges": "1.2.3.150-1.2.3.250"}],
             "/rest/ip/dhcp-server/network": [{"address": "1.2.3.0/24", "gateway": "1.2.3.1"}],
             "/rest/routing/table": [{"name": "main"}, {"name": "ISP2"}, {"name": "ISP1"}],
+            # Чужі (не dBilling) записи: .1 — шлюз, .2 — інший ПК, .3 — лише в address-list.
+            "/rest/ip/dhcp-server/lease": [
+                {"address": "1.2.3.2", "mac-address": "aa:00:00:00:00:02", "server": "defconf"},
+            ],
+            "/rest/ip/arp": [
+                {"address": "1.2.3.1", "mac-address": "AA:00:00:00:00:01", "interface": "bridge"},
+                {"address": "1.2.3.2", "mac-address": "AA:00:00:00:00:02", "interface": "bridge"},
+            ],
+            "/rest/ip/firewall/address-list": [
+                {"list": "internal_networks", "address": "1.2.3.0/24"},
+                {"list": "ALLOW", "address": "1.2.3.3"},
+                {"list": "blocked", "address": "example.com"},
+            ],
         }
         self.down = False
         self.status = 200

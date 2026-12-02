@@ -8,7 +8,8 @@ from starlette.responses import Response
 
 from dbilling.catalog import tariffs as svc
 from dbilling.catalog.common import ValidationFailed
-from dbilling.models import Tariff
+from dbilling.hosts.refs import active_counts
+from dbilling.models import Host, Tariff
 from dbilling.web.deps import AdminDep, DbDep, UserDep, actor_of, form_dict, verify_csrf
 from dbilling.web.templating import render
 
@@ -30,9 +31,24 @@ def _form(
     )
 
 
+def _list(
+    request: Request, db: DbDep, errors: list[str] | None = None, status: int = 200
+) -> Response:
+    return render(
+        request,
+        "tariffs.html",
+        {
+            "tariffs": svc.list_tariffs(db),
+            "counts": active_counts(db, Host.tariff_id),
+            "errors": errors or [],
+        },
+        status_code=status,
+    )
+
+
 @router.get("")
 def tariffs_page(request: Request, db: DbDep, user: UserDep) -> Response:
-    return render(request, "tariffs.html", {"tariffs": svc.list_tariffs(db)})
+    return _list(request, db)
 
 
 @router.get("/new")
@@ -77,10 +93,5 @@ async def tariff_delete(request: Request, db: DbDep, user: AdminDep, tariff_id: 
     try:
         svc.delete_tariff(db, actor_of(request, user), tariff_id)
     except ValidationFailed as exc:
-        return render(
-            request,
-            "tariffs.html",
-            {"tariffs": svc.list_tariffs(db), "errors": exc.errors},
-            status_code=400,
-        )
+        return _list(request, db, exc.errors, 400)
     return RedirectResponse("/tariffs", status_code=303)

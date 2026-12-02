@@ -1,6 +1,5 @@
 """Роутери, DHCP-сервери, ISP. Лише для адміністраторів."""
 
-import contextlib
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -128,8 +127,12 @@ async def router_update(
 async def router_delete(request: Request, db: DbDep, user: AdminDep, router_id: int) -> Response:
     data = await form_dict(request)
     verify_csrf(user, data.get("csrf_token"))
-    with contextlib.suppress(ValidationFailed):  # роутер вже видалений — просто повертаємось
-        svc.delete_router(db, actor_of(request, user), router_id)
+    r = db.get(Router, router_id)
+    if r is not None:
+        try:
+            svc.delete_router(db, actor_of(request, user), router_id)
+        except ValidationFailed as exc:
+            return _router_page(request, r, errors=exc.errors, status=400)
     return RedirectResponse("/routers", status_code=303)
 
 

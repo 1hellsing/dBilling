@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_block, csrf, text %}
+{% block title %}{{ "Хост «%s»" % host.hostname if host else "Новий хост" }} — dBilling{% endblock %}
+{% block content %}
+<p><a href="{{ '/hosts/%d' % host.id if host else '/hosts' }}">← {{ host.hostname if host else "Хости" }}</a></p>
+<h1>{{ "Зміна хоста «%s»" % host.hostname if host else "Новий хост" }}</h1>
+{{ errors_block(errors) }}
+{% for m in info %}<div class="alert info">{{ m }}</div>{% endfor %}
+{% for m in warnings %}<div class="alert warn">{{ m }}</div>{% endfor %}
+
+{% if not routers or not buildings or not tariffs %}
+<div class="alert warn">
+  Для хоста потрібні:
+  {% if not routers %}роутер з DHCP-сервером (<a href="/routers">Роутери</a>){% endif %}
+  {% if not buildings %}кабінет (<a href="/locations">Локації</a>){% endif %}
+  {% if not tariffs %}профіль швидкості (<a href="/tariffs">Швидкості</a>){% endif %}
+</div>
+{% endif %}
+
+<form method="post" class="form settings-form">
+  {{ csrf(user) }}
+  {# Enter у полі зберігає форму, а не підбирає IP: перша кнопка — типова. #}
+  <button type="submit" class="default-submit" tabindex="-1" aria-hidden="true"></button>
+  <fieldset>
+    <legend>Пристрій</legend>
+    <div class="form-row">
+      {{ text("hostname", "Hostname", v.hostname, "buh-pc-01", "латиниця, цифри, . _ -", required=true) }}
+      {{ text("mac", "MAC-адреса", v.mac, "14:88:17:96:63:22", "будь-який формат", required=true, cls="wide") }}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Мережа</legend>
+    <div class="form-row">
+      <div class="field wide">
+        <label for="dhcp_server_id">DHCP-сервер</label>
+        <select id="dhcp_server_id" name="dhcp_server_id" required>
+          <option value="">— оберіть —</option>
+          {% for r in routers %}
+          <optgroup label="{{ r.name }}">
+            {% for d in r.dhcp_servers if d.enabled or d.id == dhcp_id %}
+            <option value="{{ d.id }}" data-key="{{ r.id }}" {% if d.id == dhcp_id %}selected{% endif %}>{{ d.ros_name }} — {{ d.subnet }}</option>
+            {% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="ip">IP-адреса</label>
+        <input id="ip" name="ip" type="text" value="{{ v.ip or '' }}" placeholder="перший вільний" spellcheck="false">
+      </div>
+      <div class="field">
+        <button type="submit" name="op" value="suggest" class="btn" formnovalidate>Підібрати вільний IP</button>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="field wide">
+        <label for="isp_id">Маршрут через ISP</label>
+        <select id="isp_id" name="isp_id" data-filter-by="dhcp_server_id">
+          <option value="">основна таблиця (без mangle)</option>
+          {% for r in routers %}{% for i in r.isps %}
+          <option value="{{ i.id }}" data-tags="dhcp_server_id:{{ r.id }}" {% if v.isp_id | string == i.id | string %}selected{% endif %}>{{ i.name }} — {{ i.routing_table }}{% if routers | length > 1 %} ({{ r.name }}){% endif %}</option>
+          {% endfor %}{% endfor %}
+        </select>
+      </div>
+      <div class="field wide">
+        <label for="tariff_id">Профіль швидкості</label>
+        <select id="tariff_id" name="tariff_id" required>
+          <option value="">— оберіть —</option>
+          {% for t in tariffs %}
+          <option value="{{ t.id }}" {% if v.tariff_id | string == t.id | string %}selected{% endif %}>{{ t.name }} ({{ t.rate_down | ros_rate }}/{{ t.rate_up | ros_rate }})</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Розташування і відповідальний</legend>
+    <div class="form-row">
+      <div class="field js-only">
+        <label for="host_building">Будівля</label>
+        <select id="host_building">
+          <option value="">усі</option>
+          {% for b in buildings %}
+          <option value="{{ b.id }}" {% if b.id == selected_building %}selected{% endif %}>{{ b.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field js-only">
+        <label for="host_floor">Поверх</label>
+        <select id="host_floor" data-filter-by="host_building">
+          <option value="">усі</option>
+          {% for b in buildings %}{% for f in b.floors %}
+          <option value="{{ f.id }}" data-tags="host_building:{{ b.id }}" {% if f.id == selected_floor %}selected{% endif %}>{{ f.name }}</option>
+          {% endfor %}{% endfor %}
+        </select>
+      </div>
+      <div class="field wide">
+        <label for="room_id">Кабінет</label>
+        <select id="room_id" name="room_id" required data-filter-by="host_building host_floor">
+          <option value="">— оберіть —</option>
+          {% for b in buildings %}{% for f in b.floors if f.rooms %}
+          <optgroup label="{{ b.name }} / {{ f.name }}">
+            {% for r in f.rooms %}
+            <option value="{{ r.id }}" data-tags="host_building:{{ b.id }} host_floor:{{ f.id }}" {% if v.room_id | string == r.id | string %}selected{% endif %}>{{ r.name }}</option>
+            {% endfor %}
+          </optgroup>
+          {% endfor %}{% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      {{ text("owner_name", "Відповідальний (ПІБ)", v.owner_name, "Петренко Олена Іванівна", required=true, cls="grow") }}
+    </div>
+  </fieldset>
+
+  {% if fields %}
+  <fieldset>
+    <legend>Додаткові поля</legend>
+    <div class="form-row">
+    {% for f in fields %}
+      {% set name = custom_prefix ~ f.key %}
+      {% set value = v.get(name) %}
+      {% if f.type == "bool" %}
+        <div class="field"><label class="check"><input type="checkbox" name="{{ name }}" {% if value and value not in ("", "0", "false") %}checked{% endif %}> {{ f.label }}</label></div>
+      {% elif f.type == "select" %}
+        <div class="field">
+          <label for="{{ name }}">{{ f.label }}</label>
+          <select id="{{ name }}" name="{{ name }}" {% if f.required %}required{% endif %}>
+            <option value="">—</option>
+            {% for o in f.options %}<option value="{{ o }}" {% if value == o %}selected{% endif %}>{{ o }}</option>{% endfor %}
+            {% if value and value not in f.options %}<option value="{{ value }}" selected>{{ value }} (вилучено зі списку)</option>{% endif %}
+          </select>
+        </div>
+      {% else %}
+        <div class="field">
+          <label for="{{ name }}">{{ f.label }}</label>
+          <input id="{{ name }}" name="{{ name }}" type="{{ 'date' if f.type == 'date' else 'text' }}"
+                 {% if f.type == 'number' %}inputmode="decimal"{% endif %}
+                 value="{{ value if value is not none else '' }}" {% if f.required %}required{% endif %}>
+        </div>
+      {% endif %}
+    {% endfor %}
+    </div>
+  </fieldset>
+  {% endif %}
+
+  <fieldset>
+    <legend>Примітки</legend>
+    <textarea name="notes" rows="2" class="plain">{{ v.notes or "" }}</textarea>
+  </fieldset>
+
+  <div class="buttons">
+    <button type="submit" class="btn btn-primary">Зберегти</button>
+    <a class="btn" href="{{ '/hosts/%d' % host.id if host else '/hosts' }}">Скасувати</a>
+  </div>
+</form>
+{% endblock %}

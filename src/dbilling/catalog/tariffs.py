@@ -16,7 +16,8 @@ from dbilling.catalog.common import (
     record,
     snapshot,
 )
-from dbilling.models import Tariff
+from dbilling.hosts import refs
+from dbilling.models import Host, Tariff
 from dbilling.rates import format_rate, parse_rate
 
 LIST_NAME_PATTERN = r"^[A-Za-z0-9_.\-]{1,63}$"
@@ -163,6 +164,8 @@ def update_tariff(db: Session, actor: Actor, tariff_id: int, data: dict[str, Any
     old, new = only_changed(before, snapshot(t))
     if new:
         record(db, actor, "tariff.update", "tariff", t.id, t.name, before=old, after=new)
+        if "name" in new:
+            refs.reindex(db, Host.tariff_id == t.id)
     db.commit()
     return t
 
@@ -171,6 +174,7 @@ def delete_tariff(db: Session, actor: Actor, tariff_id: int) -> None:
     t = db.get(Tariff, tariff_id)
     if t is None:
         raise ValidationFailed(["профіль не знайдено"])
+    refs.ensure_unused(db, Host.tariff_id == t.id)
     record(db, actor, "tariff.delete", "tariff", t.id, t.name, before=snapshot(t))
     db.delete(t)
     try:

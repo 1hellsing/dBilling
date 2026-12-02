@@ -15,6 +15,7 @@ from dbilling.catalog.common import (
     record,
     snapshot,
 )
+from dbilling.hosts import refs
 from dbilling.models import CustomField
 
 TYPE_LABELS = {
@@ -107,6 +108,8 @@ def update_field(db: Session, actor: Actor, field_id: int, data: dict[str, Any])
     if new:
         record(db, actor, "custom_field.update", "custom_field", field.id, field.label,
                before=old, after=new)  # fmt: skip
+        if "searchable" in new:
+            refs.reindex(db)
     db.commit()
     return field
 
@@ -120,5 +123,6 @@ def set_active(db: Session, actor: Actor, field_id: int, active: bool) -> Custom
         action = "custom_field.activate" if active else "custom_field.deactivate"
         record(db, actor, action, "custom_field", field.id, field.label,
                before={"active": not active}, after={"active": active})  # fmt: skip
+        refs.reindex(db)
         db.commit()
     return field

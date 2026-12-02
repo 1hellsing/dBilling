@@ -8,6 +8,8 @@ from starlette.responses import Response
 
 from dbilling.catalog import locations as svc
 from dbilling.catalog.common import ValidationFailed
+from dbilling.hosts.refs import active_counts
+from dbilling.models import Host
 from dbilling.web.deps import AdminDep, DbDep, UserDep, actor_of, form_dict, verify_csrf
 from dbilling.web.templating import render
 
@@ -27,7 +29,11 @@ def _page(
     return render(
         request,
         "locations.html",
-        {"buildings": svc.list_buildings(db), "errors": errors or []},
+        {
+            "buildings": svc.list_buildings(db),
+            "room_hosts": active_counts(db, Host.room_id),
+            "errors": errors or [],
+        },
         status_code=status,
     )
 

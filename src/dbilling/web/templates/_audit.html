@@ -1,0 +1,71 @@
+{# Таблиця подій журналу: сторінка «Журнал» і історія в картці хоста. #}
+{% macro audit_table(events, empty="Подій не знайдено.", show_object=true) %}
+<table class="grid audit">
+  <thead>
+    <tr><th>Час</th><th>Користувач</th><th>Дія</th>{% if show_object %}<th>Об'єкт</th>{% endif %}<th>Результат</th></tr>
+  </thead>
+  <tbody>
+  {% set cols = 5 if show_object else 4 %}
+  {% for e in events %}
+    <tr>
+      <td class="nowrap">{{ e.ts | dt }}</td>
+      <td>
+        {{ e.actor }}
+        <br><span class="muted">{{ role_labels.get(e.actor_role, e.actor_role or "") }}{% if e.actor_ip %} · {{ e.actor_ip }}{% endif %}</span>
+      </td>
+      <td>
+        {{ action_labels.get(e.action, e.action) }}
+        <br><span class="muted mono">{{ e.action }}</span>
+        {% if e.details and e.details.reason %}
+          <br><span class="muted">{{ reason_labels.get(e.details.reason, e.details.reason) }}</span>
+        {% endif %}
+      </td>
+      {% if show_object %}
+      <td>
+        {% if e.object_type %}
+          {% if e.object_type == "host" and e.object_id %}
+            <a href="/hosts/{{ e.object_id | urlencode }}">хост #{{ e.object_id }}</a>
+          {% else %}
+            <a href="/audit?object_type={{ e.object_type | urlencode }}&amp;object_id={{ (e.object_id or '') | urlencode }}">{{ e.object_type }}{% if e.object_id %} #{{ e.object_id }}{% endif %}</a>
+          {% endif %}
+          {% if e.object_label %}<br><span class="muted">{{ e.object_label }}</span>{% endif %}
+        {% endif %}
+      </td>
+      {% endif %}
+      <td>
+        {% if e.result == "ok" %}<span class="badge ok">успішно</span>
+        {% else %}<span class="badge fail">помилка</span>{% endif %}
+      </td>
+    </tr>
+    {% if e.before or e.after or e.details or e.router_ops or e.error %}
+    <tr class="detail-row">
+      <td colspan="{{ cols }}">
+        <details>
+          <summary>Деталі</summary>
+          {% if e.error %}<div class="alert error">{{ e.error }}</div>{% endif %}
+          {% if e.before or e.after %}
+          <table class="diff">
+            <thead><tr><th>Поле</th><th>Було</th><th>Стало</th></tr></thead>
+            <tbody>
+            {% for row in audit_diff(e.before, e.after) %}
+              <tr class="{{ 'changed' if row.changed else '' }}">
+                <td class="mono">{{ row.key }}</td>
+                <td><pre>{{ pretty(row.old) }}</pre></td>
+                <td><pre>{{ pretty(row.new) }}</pre></td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          {% endif %}
+          {% if e.details %}<h4>Додатково</h4><pre>{{ pretty(e.details) }}</pre>{% endif %}
+          {% if e.router_ops %}<h4>Операції на роутері</h4><pre>{{ pretty(e.router_ops) }}</pre>{% endif %}
+        </details>
+      </td>
+    </tr>
+    {% endif %}
+  {% else %}
+    <tr><td colspan="{{ cols }}" class="empty">{{ empty }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}

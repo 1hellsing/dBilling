@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_audit.html" import audit_table %}
 {% block title %}Журнал — dBilling{% endblock %}
 {% block content %}
 <h1>Журнал подій</h1>
@@ -55,67 +56,7 @@
 
 <p class="muted-block">Знайдено: {{ found.total }}</p>
 
-<table class="grid audit">
-  <thead>
-    <tr><th>Час</th><th>Користувач</th><th>Дія</th><th>Об'єкт</th><th>Результат</th></tr>
-  </thead>
-  <tbody>
-  {% for e in found.events %}
-    <tr>
-      <td class="nowrap">{{ e.ts | dt }}</td>
-      <td>
-        {{ e.actor }}
-        <br><span class="muted">{{ role_labels.get(e.actor_role, e.actor_role or "") }}{% if e.actor_ip %} · {{ e.actor_ip }}{% endif %}</span>
-      </td>
-      <td>
-        {{ action_labels.get(e.action, e.action) }}
-        <br><span class="muted mono">{{ e.action }}</span>
-        {% if e.details and e.details.reason %}
-          <br><span class="muted">{{ reason_labels.get(e.details.reason, e.details.reason) }}</span>
-        {% endif %}
-      </td>
-      <td>
-        {% if e.object_type %}
-          <a href="/audit?object_type={{ e.object_type | urlencode }}&amp;object_id={{ (e.object_id or '') | urlencode }}">{{ e.object_type }}{% if e.object_id %} #{{ e.object_id }}{% endif %}</a>
-          {% if e.object_label %}<br><span class="muted">{{ e.object_label }}</span>{% endif %}
-        {% endif %}
-      </td>
-      <td>
-        {% if e.result == "ok" %}<span class="badge ok">успішно</span>
-        {% else %}<span class="badge fail">помилка</span>{% endif %}
-      </td>
-    </tr>
-    {% if e.before or e.after or e.details or e.router_ops or e.error %}
-    <tr class="detail-row">
-      <td colspan="5">
-        <details>
-          <summary>Деталі</summary>
-          {% if e.error %}<div class="alert error">{{ e.error }}</div>{% endif %}
-          {% if e.before or e.after %}
-          <table class="diff">
-            <thead><tr><th>Поле</th><th>Було</th><th>Стало</th></tr></thead>
-            <tbody>
-            {% for row in diff(e.before, e.after) %}
-              <tr class="{{ 'changed' if row.changed else '' }}">
-                <td class="mono">{{ row.key }}</td>
-                <td><pre>{{ pretty(row.old) }}</pre></td>
-                <td><pre>{{ pretty(row.new) }}</pre></td>
-              </tr>
-            {% endfor %}
-            </tbody>
-          </table>
-          {% endif %}
-          {% if e.details %}<h4>Додатково</h4><pre>{{ pretty(e.details) }}</pre>{% endif %}
-          {% if e.router_ops %}<h4>Операції на роутері</h4><pre>{{ pretty(e.router_ops) }}</pre>{% endif %}
-        </details>
-      </td>
-    </tr>
-    {% endif %}
-  {% else %}
-    <tr><td colspan="5" class="empty">Подій не знайдено.</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+{{ audit_table(found.events) }}
 
 {% if found.pages > 1 %}
 <nav class="pager">

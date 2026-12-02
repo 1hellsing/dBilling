@@ -1,9 +1,60 @@
+// Окремий файл, бо CSP забороняє вбудовані скрипти. Усе працює і без JavaScript,
+// скрипт лише додає зручності.
+document.documentElement.classList.add("js");
+
 // Підтвердження небезпечних дій: <form data-confirm="Текст питання">.
-// Окремий файл, бо CSP забороняє вбудовані скрипти.
 document.addEventListener("submit", function (event) {
   var form = event.target;
   var message = form && form.getAttribute ? form.getAttribute("data-confirm") : null;
   if (message && !window.confirm(message)) {
     event.preventDefault();
   }
+});
+
+// Залежні списки (будівля → поверх → кабінет, DHCP-сервер → ISP).
+// <select data-filter-by="id1 id2">: варіант показується, якщо для кожного
+// вибраного батьківського списку в його data-tags є "<id батька>:<ключ>".
+// Ключ — data-key вибраного варіанта батька або його value.
+function parentKey(select) {
+  var option = select.options[select.selectedIndex];
+  if (!option || !option.value) return "";
+  return option.getAttribute("data-key") || option.value;
+}
+
+function filterSelect(child) {
+  var parentIds = (child.getAttribute("data-filter-by") || "").split(/\s+/).filter(Boolean);
+  var required = [];
+  parentIds.forEach(function (id) {
+    var parent = document.getElementById(id);
+    var key = parent ? parentKey(parent) : "";
+    if (key) required.push(id + ":" + key);
+  });
+  var selectedHidden = false;
+  Array.prototype.forEach.call(child.options, function (option) {
+    var tags = (option.getAttribute("data-tags") || "").split(/\s+/);
+    var show = !option.hasAttribute("data-tags") || required.every(function (t) {
+      return tags.indexOf(t) !== -1;
+    });
+    option.hidden = !show;
+    option.disabled = !show;
+    if (!show && option.selected) selectedHidden = true;
+  });
+  Array.prototype.forEach.call(child.querySelectorAll("optgroup"), function (group) {
+    group.hidden = !Array.prototype.some.call(group.children, function (o) { return !o.hidden; });
+  });
+  if (selectedHidden) {
+    child.value = "";
+    child.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+  var children = document.querySelectorAll("select[data-filter-by]");
+  Array.prototype.forEach.call(children, function (child) {
+    child.getAttribute("data-filter-by").split(/\s+/).forEach(function (id) {
+      var parent = document.getElementById(id);
+      if (parent) parent.addEventListener("change", function () { filterSelect(child); });
+    });
+    filterSelect(child);
+  });
 });

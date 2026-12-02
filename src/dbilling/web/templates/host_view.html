@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_macros.html" import errors_block, csrf, delete_button %}
+{% from "_audit.html" import audit_table %}
+{% block title %}{{ host.hostname }} — dBilling{% endblock %}
+{% block content %}
+<p><a href="/hosts">← Хости</a></p>
+<div class="page-head">
+  <h1>
+    {{ host.hostname }}
+    {% if host.archived %}<span class="badge">архів</span>
+    {% elif host.enabled %}<span class="badge ok">увімкнено</span>
+    {% else %}<span class="badge fail">вимкнено</span>{% endif %}
+  </h1>
+  {% if user.is_admin %}
+  <div class="card-actions">
+    {% if not host.archived %}
+      <a class="btn btn-primary" href="/hosts/{{ host.id }}/edit">Змінити</a>
+      {% if host.enabled %}
+        <form method="post" action="/hosts/{{ host.id }}/disable" class="inline"
+              data-confirm="Вимкнути доступ хосту «{{ host.hostname }}»?">
+          {{ csrf(user) }}<button type="submit" class="btn btn-danger">Вимкнути</button>
+        </form>
+      {% else %}
+        <form method="post" action="/hosts/{{ host.id }}/enable" class="inline">
+          {{ csrf(user) }}<button type="submit" class="btn">Увімкнути</button>
+        </form>
+      {% endif %}
+      {{ delete_button("/hosts/%d/delete" % host.id, user,
+                       "Перенести хост «%s» в архів? Його MAC і IP звільняться." % host.hostname, "В архів") }}
+    {% else %}
+      <form method="post" action="/hosts/{{ host.id }}/restore" class="inline">
+        {{ csrf(user) }}<button type="submit" class="btn btn-primary">Відновити з архіву</button>
+      </form>
+      {{ delete_button("/hosts/%d/purge" % host.id, user,
+                       "Видалити хост «%s» остаточно? Відновити його буде неможливо (історія в журналі лишиться)." % host.hostname,
+                       "Видалити остаточно") }}
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{{ errors_block(errors) }}
+{% for m in notices %}<div class="alert warn">{{ m }}</div>{% endfor %}
+
+<table class="status wide">
+  <tr><th>IP</th><td class="mono">{{ host.ip }}</td></tr>
+  <tr><th>MAC</th><td class="mono">{{ host.mac }}</td></tr>
+  <tr><th>DHCP-сервер</th><td>{{ host.router.name }} / <span class="mono">{{ host.dhcp_server.ros_name }}</span>
+    <span class="muted">{{ host.dhcp_server.subnet }}</span></td></tr>
+  <tr><th>Локація</th><td>
+    <a href="/hosts?building_id={{ host.room.floor.building_id }}">{{ host.room.floor.building.name }}</a> /
+    <a href="/hosts?floor_id={{ host.room.floor_id }}">{{ host.room.floor.name }}</a> /
+    <a href="/hosts?room_id={{ host.room_id }}">{{ host.room.name }}</a>
+  </td></tr>
+  <tr><th>Відповідальний</th><td>{{ host.owner_name }}</td></tr>
+  <tr><th>Профіль швидкості</th><td>{{ host.tariff.name }}
+    <span class="muted">{{ host.tariff.rate_down | rate }} до / {{ host.tariff.rate_up | rate }} від користувача</span></td></tr>
+  <tr><th>ISP</th><td>{% if host.isp %}{{ host.isp.name }} <span class="muted mono">{{ host.isp.routing_table }}</span>{% else %}основна таблиця маршрутизації{% endif %}</td></tr>
+  {% for f, value in custom %}
+  <tr><th>{{ f.label }}{% if not f.active %} <span class="muted">(поле вимкнено)</span>{% endif %}</th><td>{{ value or "—" }}</td></tr>
+  {% endfor %}
+  {% if host.notes %}<tr><th>Примітки</th><td class="pre-line">{{ host.notes }}</td></tr>{% endif %}
+  <tr><th>Синхронізація</th><td>
+    {% if host.sync_status == "ok" %}<span class="badge ok">OK</span> <span class="muted">{{ host.synced_at | dt }}</span>
+    {% elif host.sync_status == "error" %}<span class="badge fail">помилка</span> {{ host.sync_error or "" }}
+    {% else %}<span class="badge warn">очікує</span>
+      <span class="muted">синхронізація з роутером з'явиться на наступному етапі</span>{% endif %}
+  </td></tr>
+  <tr><th>Створено</th><td>{{ host.created_at | dt }} <span class="muted">{{ host.created_by }}</span></td></tr>
+  <tr><th>Змінено</th><td>{{ host.updated_at | dt }} <span class="muted">{{ host.updated_by }}</span></td></tr>
+  {% if host.archived %}
+  <tr><th>В архіві з</th><td>{{ host.deleted_at | dt }} <span class="muted">{{ host.deleted_by }}</span></td></tr>
+  {% endif %}
+</table>
+
+<div class="page-head" id="history">
+  <h2>Історія змін</h2>
+  {% if history_total > history | length %}
+    <a class="btn" href="/audit?object_type=host&amp;object_id={{ host.id }}">Уся історія ({{ history_total }})</a>
+  {% endif %}
+</div>
+{{ audit_table(history, "Подій ще немає.", show_object=false) }}
+{% endblock %}

@@ -13,15 +13,18 @@ from dbilling.models.catalog import (
     Router,
     Tariff,
 )
+from dbilling.models.host import BINDING_MODES, SYNC_STATUSES, Host
 from dbilling.models.settings import AppSetting
 from dbilling.models.system import WorkerHeartbeat
 
 __all__ = [
+    "BINDING_MODES",
     "FIELD_TYPES",
     "QUEUE_MODES",
     "ROLES",
     "ROLE_ADMIN",
     "ROLE_VIEWER",
+    "SYNC_STATUSES",
     "AppSetting",
     "AuditEvent",
     "Base",
@@ -29,6 +32,7 @@ __all__ = [
     "CustomField",
     "DhcpServer",
     "Floor",
+    "Host",
     "Isp",
     "RoleMapping",
     "Room",
