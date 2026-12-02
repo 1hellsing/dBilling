@@ -20,6 +20,19 @@
       {% endif %}
     </td>
   </tr>
+  <tr>
+    <th>Резервні копії</th>
+    <td>
+      {% if backup.state == "ok" %}<span class="badge ok">OK</span>
+      {% elif backup.state == "stale" %}<span class="badge warn">застаріла</span>
+      {% elif backup.state == "error" %}<span class="badge fail">помилка</span> {{ backup.message }}
+      {% elif backup.state == "none" %}<span class="badge warn">ще немає</span> <span class="muted">перша копія — о DBL_BACKUP_TIME</span>
+      {% else %}<span class="badge">немає даних</span> <span class="muted">каталог копій не змонтовано</span>{% endif %}
+      {% if backup.last_time %}
+        <span class="muted">остання {{ backup.last_time | dt }}, {{ backup.last_size | size }}; копій: {{ backup.count }}</span>
+      {% endif %}
+    </td>
+  </tr>
 </table>
 
 {% if routers %}

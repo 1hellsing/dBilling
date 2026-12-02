@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.responses import Response
 
 from dbilling import __version__, audit_query
+from dbilling.backup_status import human_size
 from dbilling.models import ROLE_ADMIN, ROLE_VIEWER
 from dbilling.rates import format_rate, human_rate
 
@@ -27,6 +28,7 @@ templates.env.globals["audit_diff"] = audit_query.diff
 templates.env.globals["pretty"] = audit_query.pretty
 templates.env.filters["rate"] = human_rate
 templates.env.filters["ros_rate"] = format_rate
+templates.env.filters["size"] = human_size
 
 
 def configure_templates(timezone: str) -> None:

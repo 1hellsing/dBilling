@@ -13,52 +13,18 @@
 | `worker` | фонові задачі: синхронізація з MikroTik, заплановані дії |
 | `migrate` | одноразово застосовує міграції БД перед стартом `app` і `worker` |
 | `postgres` | PostgreSQL 17, доступна лише у внутрішній мережі compose |
-| `backup` | щоденний `pg_dump` у `./backups` |
+| `backup` | щоденна резервна копія БД і конфігурації у `./backups` |
 
-## Розгортання (CentOS Stream 10)
+## Розгортання
 
-### 1. Docker CE
-
-```sh
-sudo dnf -y install dnf-plugins-core git
-sudo dnf config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
-sudo dnf -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-sudo systemctl enable --now docker
-```
-
-### 2. Код і конфігурація
+Встановлення на CentOS Stream 10, оновлення, резервні копії, відновлення (у тому числі на новому
+сервері) і перевірка на тестовому стенді — у [docs/DEPLOY.md](docs/DEPLOY.md). Коротко:
 
 ```sh
-sudo mkdir -p /opt/dbilling && sudo chown "$USER" /opt/dbilling
-git clone <репозиторій> /opt/dbilling
-cd /opt/dbilling
-cp .env.example .env
-chmod 600 .env
-```
-
-Заповніть у `.env`:
-- `DBL_DB_PASSWORD` — `openssl rand -hex 24`
-- `DBL_SECRET_KEY` — `openssl rand -hex 32`
-
-### 3. Сертифікат
-
-Покладіть `server.crt` (сертифікат + проміжні CA) і `server.key` у `deploy/nginx/certs/` (див. [README там](deploy/nginx/certs/README.md)).
-
-### 4. Запуск
-
-```sh
-mkdir -p backups
+git clone <репозиторій> /opt/dbilling && cd /opt/dbilling
+cp .env.example .env && chmod 600 .env   # заповнити DBL_DB_PASSWORD, DBL_SECRET_KEY, DBL_HTTPS_PORT, DBL_LDAP_*
+mkdir -p backups                          # + сертифікати в deploy/nginx/certs і deploy/ldap
 docker compose up -d --build
-docker compose ps
-```
-
-Перевірка: `https://<ім'я сервера>/` показує стан БД і фонового процесу, `https://<ім'я сервера>/healthz` повертає JSON.
-
-### 5. Firewall
-
-```sh
-sudo firewall-cmd --permanent --add-service=http --add-service=https
-sudo firewall-cmd --reload
 ```
 
 ## Вхід через AD
@@ -147,23 +113,23 @@ dBilling працює з RouterOS 7 через REST API (HTTPS). На роуте
 
 ```sh
 cd /opt/dbilling
+docker compose exec backup sh /backup.sh now   # копія перед оновленням
 git pull
 docker compose up -d --build
 ```
 
-Міграції БД застосовуються автоматично (сервіс `migrate`).
+Міграції БД застосовуються автоматично. Відкат — [docs/DEPLOY.md](docs/DEPLOY.md#відкат).
 
 ## Резервні копії
 
-Створюються щодня о `DBL_BACKUP_TIME` у `DBL_BACKUP_DIR` (за замовчуванням `./backups`), старші за `DBL_BACKUP_KEEP_DAYS` днів видаляються. Каталог варто додатково копіювати на інший сервер.
-
-Відновлення:
+Щодня о `DBL_BACKUP_TIME` у `DBL_BACKUP_DIR` — дамп БД і архів конфігурації (`.env`, сертифікати),
+зберігаються `DBL_BACKUP_KEEP_DAYS` днів; стан видно на сторінці «Стан». Відновлення:
 
 ```sh
-docker compose stop app worker
-docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < backups/dbilling-YYYYMMDD-HHMMSS.dump
-docker compose start app worker
+sh deploy/backup/restore.sh backups/dbilling-YYYYMMDD-HHMMSS.dump
 ```
+
+Подробиці, копіювання на інший сервер і відновлення на новому сервері — [docs/DEPLOY.md](docs/DEPLOY.md#4-резервні-копії).
 
 ## Логи
 

@@ -1,5 +1,12 @@
 name: dbilling
 
+# Логи контейнерів (docker compose logs) обмежені: без цього json-file росте безкінечно.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 x-app: &app
   build: .
   image: dbilling:latest
@@ -7,11 +14,16 @@ x-app: &app
   environment:
     DBL_DB_HOST: postgres
   restart: unless-stopped
+  logging: *logging
+
+# SELinux: каталоги, які монтуються в кілька контейнерів, позначаються спільною міткою (z),
+# а не приватною (Z), інакше контейнери забирають доступ один в одного.
 
 services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: ${DBL_DB_NAME:-dbilling}
       POSTGRES_USER: ${DBL_DB_USER:-dbilling}
@@ -39,7 +51,9 @@ services:
     command: ["dbilling", "web"]
     volumes:
       # CA-сертифікат AD CS для перевірки контролерів домену (LDAPS).
-      - ./deploy/ldap:/etc/dbilling/ldap:ro,Z
+      - ./deploy/ldap:/etc/dbilling/ldap:ro,z
+      # Каталог резервних копій — лише щоб показати їхній стан на сторінці «Стан».
+      - ${DBL_BACKUP_DIR:-./backups}:/backups:ro,z
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -64,6 +78,7 @@ services:
   nginx:
     image: nginx:1.28-alpine
     restart: unless-stopped
+    logging: *logging
     ports:
       - "${DBL_HTTP_PORT:-80}:80"
       - "${DBL_HTTPS_PORT:-443}:443"
@@ -74,7 +89,7 @@ services:
     volumes:
       - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro,Z
       - ./deploy/nginx/templates:/etc/nginx/templates:ro,Z
-      - ./deploy/nginx/certs:/etc/nginx/certs:ro,Z
+      - ./deploy/nginx/certs:/etc/nginx/certs:ro,z
     depends_on:
       app:
         condition: service_healthy
@@ -83,6 +98,7 @@ services:
   backup:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *logging
     entrypoint: ["/bin/sh", "/backup.sh"]
     environment:
       PGHOST: postgres
@@ -93,7 +109,11 @@ services:
       BACKUP_KEEP_DAYS: ${DBL_BACKUP_KEEP_DAYS:-14}
     volumes:
       - ./deploy/backup/backup.sh:/backup.sh:ro,Z
-      - ${DBL_BACKUP_DIR:-./backups}:/backups:Z
+      - ${DBL_BACKUP_DIR:-./backups}:/backups:z
+      # Конфігурація для архіву dbilling-config-*.tgz (без неї дамп не відновити повністю).
+      - ./.env:/config/env:ro,z
+      - ./deploy/nginx/certs:/config/nginx-certs:ro,z
+      - ./deploy/ldap:/config/ldap:ro,z
       # Час резервного копіювання — за часовим поясом сервера.
       - /etc/localtime:/etc/localtime:ro
     depends_on:

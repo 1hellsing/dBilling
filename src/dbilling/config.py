@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     # Як часто worker перевіряє чергу синхронізації.
     sync_poll_sec: float = Field(default=2, gt=0)
 
+    # Каталог резервних копій усередині контейнера app (лише читання) — для сторінки «Стан».
+    # Не DBL_BACKUP_DIR: та змінна задає шлях на хості для docker compose.
+    backup_status_dir: str = "/backups"
+    # Копія вважається застарілою, якщо остання старша за стільки годин.
+    backup_stale_after_hours: float = Field(default=26, gt=0)
+
     # --- AD / LDAPS ---
     # Контролери домену через кому: "dc1.corp.local,dc2.corp.local:636". Лише LDAPS.
     ldap_servers: str = ""
