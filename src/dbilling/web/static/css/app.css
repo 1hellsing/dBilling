@@ -344,6 +344,8 @@ a.sort:hover, a.sort.active { color: var(--accent); }
 .pre-line { white-space: pre-line; }
 .form textarea.plain { font: inherit; }
 table.grid.hosts td { vertical-align: middle; }
+/* Hostname — завжди одним рядком, трохи дрібнішим шрифтом. */
+table.grid.hosts td.hostname { white-space: nowrap; font-size: 14px; min-width: 160px; }
 .room-count { color: var(--muted); font-size: 12px; margin-left: 4px; }
 
 /* --- перемикач теми --- */

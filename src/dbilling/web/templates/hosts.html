@@ -134,7 +134,7 @@
         {% elif h.enabled %}<span class="badge ok">увімк.</span>
         {% else %}<span class="badge fail">вимк.</span>{% endif %}
       </td>
-      <td><a href="/hosts/{{ h.id }}"><strong>{{ h.hostname }}</strong></a></td>
+      <td class="hostname"><a href="/hosts/{{ h.id }}"><strong>{{ h.hostname }}</strong></a></td>
       <td class="mono nowrap">{{ h.ip }}</td>
       <td class="mono nowrap">{{ h.mac }}</td>
       <td>{{ h.room.floor.building.name }} / {{ h.room.floor.name }} / {{ h.room.name }}</td>
