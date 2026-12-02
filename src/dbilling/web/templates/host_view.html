@@ -59,7 +59,8 @@
   <tr><th>Відповідальний</th><td>{{ host.owner_name }}</td></tr>
   <tr><th>Вихід в інтернет</th><td>
     {% if host.no_internet %}<span class="badge warn">заборонено</span>
-      <span class="muted">IP у списку <span class="mono">{{ host.router.no_internet_list_name }}</span> на роутері</span>
+      <span class="muted">IP не в <span class="mono">{{ host.router.allow_list_name }}</span>, лише в
+        <span class="mono">{{ host.router.no_internet_list_name }}</span> на роутері</span>
     {% else %}дозволено{% endif %}
   </td></tr>
   <tr><th>Профіль швидкості</th><td>{{ host.tariff.name }}

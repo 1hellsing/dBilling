@@ -69,7 +69,7 @@ def test_plan_no_internet_host(mode: str) -> None:
     plan = make_plan(r, {7: _spec()}, {1: T}, _state(mangle=[anchor]))
     adds = {(o.path, o.values.get("list", "")) for o in plan.ops}
     # Без черги, без PCQ-списку й об'єктів профілю, без mangle ISP.
-    assert adds == {(LEASE, ""), (ARP, ""), (ALIST, "ALLOW"), (ALIST, NOINET)}
+    assert adds == {(LEASE, ""), (ARP, ""), (ALIST, NOINET)}  # без ALLOW
     assert plan.owner_errors == {}
 
 
@@ -110,7 +110,7 @@ def test_sync_toggles_no_internet(
     assert h.no_internet is True
     _sync(db_factory, ros, world)
     comment = f"dbl:{h.id}:buh-pc-01"
-    assert _lists(ros, comment) == {"ALLOW": "false", NOINET: "false"}
+    assert _lists(ros, comment) == {NOINET: "false"}
     assert ros.find(LEASE, comment=comment)
     assert ros.find(ARP, comment=comment)
     assert ros.find(QUEUE, comment=comment) == []
@@ -131,7 +131,7 @@ def test_sync_toggles_no_internet(
     # Знову заборонили: відкриті з'єднання скидаються.
     service.update_host(db, ACTOR, h.id, {**data, "no_internet": True}, world.probe)
     _sync(db_factory, ros, world)
-    assert _lists(ros, comment) == {"ALLOW": "false", NOINET: "false"}
+    assert _lists(ros, comment) == {NOINET: "false"}  # запис ALLOW видалено
     assert ros.find(QUEUE, comment=comment) == []
     assert ros.scripts[first_scripts:] == [conntrack_script(h.ip)]
     (ev,) = db.scalars(
@@ -148,7 +148,7 @@ def test_router_list_name_is_used_and_validated(
             "no_internet_list_name": "LOCAL-ONLY"}  # fmt: skip
     routers.update_router(db, ACTOR, BOX, world.router.id, form)
     _sync(db_factory, ros, world)
-    assert _lists(ros, f"dbl:{h.id}:buh-pc-01") == {"ALLOW": "false", "LOCAL-ONLY": "false"}
+    assert _lists(ros, f"dbl:{h.id}:buh-pc-01") == {"LOCAL-ONLY": "false"}
 
     with pytest.raises(ValidationFailed) as exc:
         routers.update_router(

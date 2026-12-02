@@ -117,8 +117,8 @@
     <div class="form-row">
       <div class="field grow">
         {{ checkbox("no_internet", "Без виходу в інтернет", v.no_internet) }}
-        <span class="hint">для принтерів, камер тощо: на роутері IP додається в address-list заборони інтернету
-          (типово <span class="mono">NO-INTERNET-ACCESS</span>), черга швидкості й маршрут через ISP не створюються</span>
+        <span class="hint">для принтерів, камер тощо: на роутері IP не додається в список доступу (ALLOW), а лише
+          в address-list <span class="mono">NO-INTERNET-ACCESS</span>; черга швидкості й маршрут через ISP не створюються</span>
       </div>
     </div>
   </fieldset>

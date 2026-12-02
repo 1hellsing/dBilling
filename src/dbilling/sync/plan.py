@@ -125,11 +125,12 @@ def _host_objects(
             "address": h.ip, "mac-address": h.mac, "server": h.server,
             "comment": comment, "disabled": "false",
         }),
-        _Desired(ros.ADDRESS_LIST, owner, "allow", h.hostname, {
+    ]  # fmt: skip
+    if not h.no_internet:
+        objs.append(_Desired(ros.ADDRESS_LIST, owner, "allow", h.hostname, {
             "list": r.allow_list, "address": h.ip, "comment": comment,
             "disabled": "false" if h.enabled else "true",
-        }),
-    ]  # fmt: skip
+        }))  # fmt: skip
     if h.interface:
         objs.append(_Desired(ros.ARP, owner, "arp", h.hostname, {
             "address": h.ip, "mac-address": h.mac, "interface": h.interface,
@@ -138,8 +139,8 @@ def _host_objects(
     else:
         errors.append(f"у DHCP-сервера «{h.server}» не задано інтерфейс — ARP не створюється")
     if h.no_internet or t is None:
-        # Без виходу в інтернет: черга швидкості й маршрут через ISP не потрібні,
-        # інтернет блокує правило firewall роутера за цим списком.
+        # Без виходу в інтернет: не в списку доступу, без черги швидкості й маршруту ISP;
+        # лише в списку заборони інтернету (для правил firewall роутера).
         objs.append(_Desired(ros.ADDRESS_LIST, owner, "noinet", h.hostname, {
             "list": r.no_internet_list, "address": h.ip, "comment": comment,
             "disabled": "false",
