@@ -353,6 +353,7 @@ table.grid.schedule td { vertical-align: middle; }
 .input-with-button input.short { width: 90px; flex: none; }
 .input-with-button select { width: auto; }
 .sched-mark { margin-left: 4px; text-decoration: none; }
+.sync-error { color: var(--fail-text); font-size: 13px; margin-top: 2px; }
 .room-count { color: var(--muted); font-size: 12px; margin-left: 4px; }
 
 /* --- перемикач теми --- */

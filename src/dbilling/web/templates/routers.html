@@ -7,7 +7,7 @@
 </div>
 <table class="grid">
   <thead>
-    <tr><th>Назва</th><th>Адреса</th><th>Режим швидкості</th><th>DHCP</th><th>ISP</th><th>Перевірка</th></tr>
+    <tr><th>Назва</th><th>Адреса</th><th>Режим швидкості</th><th>DHCP</th><th>ISP</th><th>Синхронізація</th></tr>
   </thead>
   <tbody>
   {% for r in routers %}
@@ -19,9 +19,15 @@
       <td>{{ r.dhcp_servers | map(attribute="ros_name") | join(", ") or "—" }}</td>
       <td>{{ r.isps | map(attribute="name") | join(", ") or "—" }}</td>
       <td>
-        {% if r.last_check_ok is none %}<span class="muted">не перевірявся</span>
-        {% elif r.last_check_ok %}<span class="badge ok">OK</span> <span class="muted">{{ r.last_check_at | dt }}</span>
-        {% else %}<span class="badge fail">помилка</span> <span class="muted">{{ r.last_check_at | dt }}</span>{% endif %}
+        {% if not r.enabled %}<span class="badge">вимкнено</span>
+        {% elif not r.last_sync_at %}<span class="muted">ще не виконувалась</span>
+        {% else %}
+          {% if r.last_sync_status == "ok" %}<span class="badge ok">OK</span>
+          {% elif r.last_sync_status == "partial" %}<span class="badge warn">з помилками</span>
+          {% else %}<span class="badge fail">помилка</span>{% endif %}
+          <span class="muted">{{ r.last_sync_at | dt }}</span>
+          {% if r.last_sync_error %}<div class="sync-error">{{ r.last_sync_error }}</div>{% endif %}
+        {% endif %}
       </td>
     </tr>
   {% else %}

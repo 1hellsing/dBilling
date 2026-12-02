@@ -99,3 +99,21 @@ def test_settings_page(client: TestClient, db: Session) -> None:
     assert "найдовший інтервал повторів" in order.text
     assert load_sync(db).full_check_sec == 900
     assert "Синхронізація з MikroTik" in client.get("/settings").text
+
+
+def test_routers_list_shows_sync_state(
+    client: TestClient,
+    db_factory: sessionmaker[Session],
+    ros: FakeRouterOS,
+    world: World,
+) -> None:
+    ros.down = True
+    sync_router(db_factory, world.router.id, BOX, ros.factory)
+    login_as(client, "ivan", "ivan-pass")
+    page = client.get("/routers")
+    assert "<th>Синхронізація</th>" in page.text
+    assert "<th>Перевірка</th>" not in page.text
+    assert '<span class="badge fail">помилка</span>' in page.text
+    assert "connection refused" in page.text
+    card = client.get(f"/routers/{world.router.id}")
+    assert "<th>Інформація</th>" in card.text

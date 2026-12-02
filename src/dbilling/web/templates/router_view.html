@@ -30,16 +30,16 @@
   <tr><th>Списки</th><td>доступ: <span class="mono">{{ router.allow_list_name }}</span>,
     внутрішні мережі: <span class="mono">{{ router.internal_list_name }}</span></td></tr>
   <tr><th>Якір mangle</th><td class="mono">{{ router.mangle_anchor_comment }}</td></tr>
-  <tr><th>Стан</th><td>
+  <tr><th>Інформація</th><td>
     {% if not router.enabled %}<span class="badge warn">вимкнено</span>{% endif %}
     {% if router.last_check_ok is none %}<span class="muted">ще не перевірявся</span>
     {% elif router.last_check_ok %}
-      <span class="badge ok">OK</span>
+      {# Дані останньої перевірки підключення; поточну доступність показує «Синхронізація». #}
       RouterOS {{ router.last_check_info.version }}, {{ router.last_check_info.board }}
       {% if router.last_check_info.identity %}«{{ router.last_check_info.identity }}»{% endif %}
-      <span class="muted">{{ router.last_check_at | dt }}</span>
+      <span class="muted">дані на {{ router.last_check_at | dt }}</span>
     {% else %}
-      <span class="badge fail">помилка</span> {{ router.last_check_info.error }}
+      <span class="badge fail">перевірка не вдалася</span> {{ router.last_check_info.error }}
       <span class="muted">{{ router.last_check_at | dt }}</span>
     {% endif %}
   </td></tr>
