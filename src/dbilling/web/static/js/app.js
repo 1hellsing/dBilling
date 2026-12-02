@@ -77,6 +77,17 @@ document.addEventListener("click", function (event) {
   if (mac) mac.focus();
 });
 
+// Журнал: кнопка «Деталі» показує / ховає рядок з подробицями події.
+document.addEventListener("click", function (event) {
+  var button = event.target.closest ? event.target.closest("button[data-toggle-row]") : null;
+  if (!button) return;
+  var row = document.getElementById(button.getAttribute("data-toggle-row"));
+  if (!row) return;
+  var open = row.classList.toggle("open");
+  button.setAttribute("aria-expanded", open ? "true" : "false");
+  button.textContent = open ? "Сховати" : "Деталі";
+});
+
 // Перемикач теми: без вибору — як у системі; вибір запам'ятовується в браузері.
 function currentTheme() {
   var explicit = document.documentElement.getAttribute("data-theme");

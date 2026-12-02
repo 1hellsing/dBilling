@@ -130,8 +130,12 @@ def test_viewer_sees_audit_log(client: TestClient) -> None:
     assert page.status_code == 200
     assert "Невдала спроба входу" in page.text
     assert "невірний логін або пароль" in page.text
+    # Подія — один рядок, подробиці відкриває кнопка «Деталі».
+    assert 'title="auth.login_failed"' in page.text
+    assert 'data-toggle-row="audit-' in page.text
+    assert 'class="detail-row" id="audit-' in page.text
     filtered = client.get("/audit", params={"action": "auth.login", "actor": "olena"})
-    assert "Невдала спроба входу</td>" not in filtered.text
+    assert 'title="auth.login_failed"' not in filtered.text
     assert "Знайдено: 1" in filtered.text
 
 
