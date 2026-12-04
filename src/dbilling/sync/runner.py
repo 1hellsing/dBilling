@@ -84,6 +84,7 @@ def load_snapshot(db: Session, router_id: int, box: SecretBox) -> Snapshot | Non
             tariff_id=h.tariff_id,
             routing_table=table,
             no_internet=h.no_internet,
+            force_overwrite=h.force_overwrite,
             sync_status=h.sync_status,
             sync_rev=h.sync_rev,
             sync_error=h.sync_error,
@@ -217,6 +218,8 @@ def _persist(
 
     if failure is None:
         _update_hosts(db, snap, errors, logged_errors, now)
+        if plan is not None:
+            _clear_force(db, snap, plan, ops)
         status, message = _router_status(plan, errors, ops)
         db.execute(delete(SyncJob).where(
             SyncJob.router_id == r.id, SyncJob.id <= (snap.max_job_id or 0)))  # fmt: skip
@@ -266,6 +269,18 @@ def _update_hosts(
                          object_id=h.id, object_label=h.hostname, result="error",
                          error=message, details=_host_details(h, snap.router),
                          now=now)  # fmt: skip
+
+
+def _clear_force(db: Session, snap: Snapshot, plan: Plan, ops: list[Op]) -> None:
+    """Примусовий перезапис одноразовий: скидається, коли всі зміни хоста вдалися."""
+    failed = {o.owner for o in ops if o.error and o.action != "conntrack"}
+    for owner in plan.forced - failed:
+        h = snap.hosts[owner.id]
+        db.execute(
+            update(Host)
+            .where(Host.id == h.id, Host.sync_rev == h.sync_rev)
+            .values(force_overwrite=False)
+        )
 
 
 def _router_status(

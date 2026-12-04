@@ -75,8 +75,15 @@
   <tr><th>Синхронізація</th><td>
     {% if host.sync_status == "ok" %}<span class="badge ok">OK</span> <span class="muted">{{ host.synced_at | dt }}</span>
     {% elif host.sync_status == "error" %}<span class="badge fail">помилка</span> {{ host.sync_error or "" }}
+      {% if user.is_admin and not host.archived and not host.force_overwrite %}
+      <form method="post" action="/hosts/{{ host.id }}/force-overwrite" class="inline"
+            data-confirm="Перезаписати на роутері чужі записи з IP {{ host.ip }} чи MAC {{ host.mac }}? DHCP lease, ARP і simple queue буде видалено й створено наново, записи address-list — перейнято dBilling.">
+        {{ csrf(user) }}<button type="submit" class="btn btn-sm">Перезаписати примусово</button>
+      </form>
+      {% endif %}
     {% else %}<span class="badge warn">очікує</span>
       {% if not host.router.enabled %}<span class="muted">роутер вимкнено в dBilling</span>{% endif %}{% endif %}
+    {% if host.force_overwrite and not host.archived %}<span class="badge warn">очікує примусового перезапису</span>{% endif %}
     <a class="btn-link" href="/hosts/{{ host.id }}/router">Записи на роутері</a>
   </td></tr>
   <tr><th>Створено</th><td>{{ host.created_at | dt }} <span class="muted">{{ host.created_by }}</span></td></tr>

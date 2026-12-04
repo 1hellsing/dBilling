@@ -72,6 +72,9 @@ class Host(Base):
     # Пристрій лише для локальної мережі (принтер, камера): без черги швидкості й ISP,
     # IP додається в address-list заборони інтернету роутера.
     no_internet: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Наступна синхронізація перейме або видалить чужі записи з IP чи MAC хоста
+    # (DHCP lease, ARP, simple queue, address-list); після успіху скидається.
+    force_overwrite: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Option 82 — закладка на майбутнє, поки лише "mac".
     binding_mode: Mapped[str] = mapped_column(String(16), default="mac")

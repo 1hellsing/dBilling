@@ -54,6 +54,10 @@ NOTICE_TEXTS = {
         "На роутері вже є записи з IP чи MAC цього хоста, створені не dBilling. "
         "dBilling їх не змінює і не видаляє: приберіть їх вручну. Перелік — в історії змін нижче."
     ),
+    service.NOTICE_ROUTER_FORCE: (
+        "На роутері вже є записи з IP чи MAC цього хоста, створені не dBilling. "
+        "Синхронізація перезапише їх примусово. Перелік — в історії змін нижче."
+    ),
     service.NOTICE_IP_CHANGED: "Поки хост був в архіві, його IP зайняли, тому призначено новий.",
 }
 
@@ -156,6 +160,7 @@ def _form_values(h: Host | None, db: Session) -> dict[str, Any]:
         "isp_id": h.isp_id or "",
         "no_internet": h.no_internet,
         "notes": h.notes,
+        "force_overwrite": False,
     }
     values.update({CUSTOM_PREFIX + f.key: form_custom(f, h.custom.get(f.key)) for f in fields})
     return values
@@ -217,7 +222,7 @@ async def _save(
     factory: ClientFactoryDep,
     host: Host | None,
 ) -> Response:
-    data = await form_dict(request, ("no_internet",))
+    data = await form_dict(request, ("no_internet", "force_overwrite"))
     verify_csrf(user, data.get("csrf_token"))
     if data.get("op") == "macs":
         return _form(request, db, data, host, macs=unknown.find_unknown(db, box, factory))
@@ -383,6 +388,9 @@ async def _host_action(
         elif action == "sync":
             service.request_host_sync(db, actor, host_id)
             notices = [NOTICE_SYNC_REQUESTED]
+        elif action == "force":
+            service.force_overwrite(db, actor, host_id)
+            notices = [NOTICE_SYNC_REQUESTED]
         elif action == "purge":
             service.purge_host(db, actor, host_id)
             return RedirectResponse("/hosts?state=archived", status_code=303)
@@ -428,6 +436,13 @@ async def host_purge(request: Request, db: DbDep, user: AdminDep, host_id: int) 
 @router.post("/{host_id}/sync")
 async def host_sync(request: Request, db: DbDep, user: AdminDep, host_id: int) -> Response:
     return await _host_action(request, db, user, host_id, "sync")
+
+
+@router.post("/{host_id}/force-overwrite")
+async def host_force_overwrite(
+    request: Request, db: DbDep, user: AdminDep, host_id: int
+) -> Response:
+    return await _host_action(request, db, user, host_id, "force")
 
 
 @router.post("/{host_id}/schedule")

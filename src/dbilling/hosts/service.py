@@ -35,6 +35,7 @@ LABELS = {
 # Повідомлення, що показуються на картці після збереження (у URL лише код).
 NOTICE_UNCHECKED = "unchecked"
 NOTICE_ROUTER_WARN = "router_warn"
+NOTICE_ROUTER_FORCE = "router_force"
 NOTICE_IP_CHANGED = "ip_changed"
 
 # Зміна цих полів потребує синхронізації з роутером.
@@ -199,6 +200,7 @@ def _choose_ip(
     mac: str,
     current: Host | None,
     probe: ipalloc.Probe,
+    force: bool = False,
 ) -> _IpChoice:
     own_id = current.id if current is not None else None
     snapshot, unreachable = _probe_router(dhcp, probe)
@@ -219,10 +221,14 @@ def _choose_ip(
             )
         ip = found
         check = ipalloc.router_conflicts(snapshot, ip, mac, own_id)
+    if force:
+        # Чужі записи з цим IP буде перезаписано — це лише попередження.
+        check.warnings[:0] = check.errors
+        check.errors = []
     if check.errors:
         raise ValidationFailed(check.errors)
     if check.warnings:
-        notices.append(NOTICE_ROUTER_WARN)
+        notices.append(NOTICE_ROUTER_FORCE if force else NOTICE_ROUTER_WARN)
         details["router_warnings"] = check.warnings
     return _IpChoice(ip=str(ip), notices=notices, details=details)
 
@@ -273,7 +279,10 @@ def create_host(
         raise ValidationFailed(errors)
     refs = _resolve(db, form, None)
     _check_mac(db, form.mac, None)
-    choice = _choose_ip(db, refs.dhcp, form.ip, form.mac, None, probe)
+    force = bool(data.get("force_overwrite"))
+    choice = _choose_ip(db, refs.dhcp, form.ip, form.mac, None, probe, force)
+    if force:
+        choice.details["force_overwrite"] = True
     now = datetime.now(UTC)
     h = Host(
         enabled=True,
@@ -286,6 +295,7 @@ def create_host(
         updated_by=actor.username,
     )
     _apply(h, form, refs, custom, choice.ip)
+    h.force_overwrite = force
     h.search_text = search_text_for(h, searchable_fields(db))
     db.add(h)
     db.flush()
@@ -308,25 +318,29 @@ def update_host(
         raise ValidationFailed(errors)
     refs = _resolve(db, form, h)
     _check_mac(db, form.mac, h.id)
+    force = bool(data.get("force_overwrite"))
     # Роутер перевіряється лише тоді, коли змінюється щось, від чого залежить IP.
     same_place = form.ip == h.ip and refs.dhcp.id == h.dhcp_server_id and form.mac == h.mac
     if same_place:
         choice = _IpChoice(ip=h.ip, notices=[], details={})
     else:
-        choice = _choose_ip(db, refs.dhcp, form.ip, form.mac, h, probe)
+        choice = _choose_ip(db, refs.dhcp, form.ip, form.mac, h, probe, force)
     before = host_snapshot(h)
     old_router_id = h.router_id
     _apply(h, form, refs, custom, choice.ip)
     old, new = only_changed(before, host_snapshot(h))
-    if not new:
+    if not new and not force:
         db.rollback()
         return SaveResult(h, [])
-    h.search_text = search_text_for(h, searchable_fields(db))
-    h.updated_at, h.updated_by = datetime.now(UTC), actor.username
-    if any(k in new for k in _ROUTER_FIELDS):
-        _queue_sync(db, h, actor, old_router_id)
-    record(db, actor, "host.update", "host", h.id, h.hostname, before=old, after=new,
-           details=_host_details(h, **choice.details))  # fmt: skip
+    if new:
+        h.search_text = search_text_for(h, searchable_fields(db))
+        h.updated_at, h.updated_by = datetime.now(UTC), actor.username
+        if any(k in new for k in _ROUTER_FIELDS):
+            _queue_sync(db, h, actor, old_router_id)
+        record(db, actor, "host.update", "host", h.id, h.hostname, before=old, after=new,
+               details=_host_details(h, **choice.details))  # fmt: skip
+    if force:
+        _mark_force(db, actor, h)
     _commit(db)
     return SaveResult(h, choice.notices)
 
@@ -458,6 +472,22 @@ def purge_host(db: Session, actor: Actor, host_id: int) -> None:
     db.delete(h)
     request_sync(db, h.router_id, "host", actor.username, host_id=h.id)
     db.commit()
+
+
+def _mark_force(db: Session, actor: Actor, h: Host) -> None:
+    h.force_overwrite = True
+    _queue_sync(db, h, actor)
+    record(db, actor, "host.force_overwrite", "host", h.id, h.hostname, details=_host_details(h))
+
+
+def force_overwrite(db: Session, actor: Actor, host_id: int) -> Host:
+    """Кнопка на картці: наступна синхронізація перезапише чужі записи з IP чи MAC хоста."""
+    h = get_host(db, host_id)
+    if h.archived:
+        raise ValidationFailed(["хост в архіві"])
+    _mark_force(db, actor, h)
+    db.commit()
+    return h
 
 
 def request_host_sync(db: Session, actor: Actor, host_id: int) -> Host:

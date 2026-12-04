@@ -54,6 +54,7 @@ class HostSpec:
     tariff_id: int
     routing_table: str | None
     no_internet: bool = False  # лише локальна мережа: без черги й ISP, у списку заборони
+    force_overwrite: bool = False  # перейняти / прибрати чужі записи з IP чи MAC хоста
     sync_status: str = "pending"
     sync_rev: int = 0
     sync_error: str | None = None
@@ -75,6 +76,7 @@ class Op:
     error: str | None = None
     done: bool = False
     actual: dict[str, Any] = field(default_factory=dict, repr=False)  # увесь об'єкт до зміни
+    duplicate: bool = False  # зайва копія: такий самий об'єкт власника лишається
 
     def to_log(self) -> dict[str, Any]:
         data: dict[str, Any] = {"op": self.action, "path": self.path}
@@ -97,6 +99,7 @@ class Plan:
     owner_errors: dict[Owner, list[str]]
     router_errors: list[str]
     anchor_present: bool
+    forced: set[Owner] = field(default_factory=set)  # хости, де виконано примусовий перезапис
 
     def add_error(self, owner: Owner, message: str) -> None:
         self.owner_errors.setdefault(owner, []).append(message)
@@ -109,6 +112,9 @@ class _Desired:
     role: str
     label: str
     fields: dict[str, str]
+
+
+NOTE_FORCED = "чужий запис — примусовий перезапис"
 
 
 def _pair(a: int, b: int) -> str:
@@ -227,35 +233,71 @@ def _describe(path: str, item: dict[str, Any]) -> str:
     return " ".join(parts)
 
 
-def _conflicts(r: RouterSpec, h: HostSpec, state: dict[str, list[dict[str, Any]]]) -> list[str]:
-    """Чужі статичні записи з IP чи MAC хоста: dBilling їх не чіпає."""
-    found: list[str] = []
+_Found = list[tuple[str, dict[str, Any]]]
+
+
+def _foreign(
+    r: RouterSpec, h: HostSpec, state: dict[str, list[dict[str, Any]]], tariff_lists: set[str]
+) -> _Found:
+    """Чужі (не dBilling) статичні записи з IP чи MAC хоста.
+
+    Звичайно це конфлікт: dBilling їх не чіпає. Для примусового перезапису пошук ширший —
+    ще й ARP з тим самим MAC, черги за будь-якого режиму і списки профілів швидкості.
+    Список внутрішніх мереж і правила mangle не розглядаються ніколи.
+    """
+    force = h.force_overwrite
+    found: _Found = []
     mac = h.mac.upper()
-    for item in state.get(ros.LEASE, []):
-        if ros.is_dynamic(item) or ros.owned_tag(ros.LEASE, item, r.allow_list):
-            continue
+
+    def candidates(path: str) -> list[dict[str, Any]]:
+        return [
+            i for i in state.get(path, [])
+            if not ros.is_dynamic(i)
+            and ros.owned_tag(path, i, r.allow_list, r.no_internet_list) is None
+        ]  # fmt: skip
+
+    for item in candidates(ros.LEASE):
         same_mac = str(item.get("mac-address", "")).upper() == mac
         same_ip = item.get("address") == h.ip and item.get("server") == h.server
         if same_mac or same_ip:
-            found.append(_describe(ros.LEASE, item))
-    for item in state.get(ros.ARP, []):
-        if ros.is_dynamic(item) or ros.owned_tag(ros.ARP, item, r.allow_list):
-            continue
-        if item.get("address") == h.ip:
-            found.append(_describe(ros.ARP, item))
-    lists = {r.allow_list, r.no_internet_list} if h.no_internet else {r.allow_list}
-    for item in state.get(ros.ADDRESS_LIST, []):
-        if ros.is_dynamic(item) or ros.owned_tag(ros.ADDRESS_LIST, item, r.allow_list):
-            continue
+            found.append((ros.LEASE, item))
+    for item in candidates(ros.ARP):
+        same_mac = force and str(item.get("mac-address", "")).upper() == mac
+        if item.get("address") == h.ip or same_mac:
+            found.append((ros.ARP, item))
+    lists = {r.allow_list, r.no_internet_list} if h.no_internet or force else {r.allow_list}
+    if force:
+        lists |= tariff_lists
+    lists.discard(r.internal_list)
+    for item in candidates(ros.ADDRESS_LIST):
         if item.get("list") in lists and ros.normalize("address", item.get("address")) == h.ip:
-            found.append(_describe(ros.ADDRESS_LIST, item))
-    if r.queue_mode == "simple" and not h.no_internet:
-        for item in state.get(ros.SIMPLE_QUEUE, []):
-            if ros.is_dynamic(item) or ros.owned_tag(ros.SIMPLE_QUEUE, item, r.allow_list):
-                continue
+            found.append((ros.ADDRESS_LIST, item))
+    if force or (r.queue_mode == "simple" and not h.no_internet):
+        for item in candidates(ros.SIMPLE_QUEUE):
             if h.ip in ros.normalize("target", item.get("target")).split(","):
-                found.append(_describe(ros.SIMPLE_QUEUE, item))
+                found.append((ros.SIMPLE_QUEUE, item))
     return found
+
+
+def _takeover_role(r: RouterSpec, path: str, item: dict[str, Any]) -> str:
+    """Роль, у якій чужий запис переходить до хоста.
+
+    Записи address-list переймаються (змінюються на місці — доступ не переривається),
+    решта видаляється й створюється наново: у них можуть бути чужі параметри
+    (rate-limit у lease, parent у черги тощо).
+    """
+    if path != ros.ADDRESS_LIST:
+        return "foreign"
+    listed = item.get("list")
+    if listed == r.allow_list:
+        return "allow"
+    if listed == r.no_internet_list:
+        return "noinet"
+    return "pcq"
+
+
+def _shared_queue(path: str, item: dict[str, Any]) -> bool:
+    return path == ros.SIMPLE_QUEUE and "," in ros.normalize("target", item.get("target"))
 
 
 def _fields_differ(desired: dict[str, str], actual: dict[str, Any]) -> dict[str, str]:
@@ -278,6 +320,11 @@ def make_plan(
     desired: dict[tuple[str, Owner, str], _Desired] = {}
     skip: set[Owner] = set()  # власники, чиї об'єкти не чіпаємо (конфлікт)
     used_tariffs: set[int] = set()
+    tariff_lists = {t.list_name for t in tariffs.values() if t.list_name}
+    if r.queue_mode != "pcq":
+        tariff_lists = set()
+    taken: list[tuple[tuple[str, Owner, str], dict[str, Any]]] = []  # чужі → до хоста
+    claimed: set[tuple[str, str]] = set()  # (path, .id) чужих, уже взятих іншим хостом
 
     for h in sorted(hosts.values(), key=lambda x: x.id):
         owner = Owner("host", h.id)
@@ -289,16 +336,34 @@ def make_plan(
             plan.add_error(owner, "профіль швидкості не знайдено")
             skip.add(owner)
             continue
-        conflicts = _conflicts(r, h, state)
-        if conflicts:
+        found = _foreign(r, h, state, tariff_lists)
+        if found and not h.force_overwrite:
             plan.add_error(
                 owner,
                 "на роутері є записи, створені не dBilling, з IP чи MAC цього хоста: "
-                + "; ".join(conflicts)
-                + ". dBilling їх не змінює — видаліть їх вручну або змініть IP/MAC хоста.",
+                + "; ".join(_describe(p, i) for p, i in found)
+                + ". dBilling їх не змінює — видаліть їх вручну, змініть IP/MAC хоста "
+                "або виконайте примусовий перезапис.",
             )
             skip.add(owner)
             continue
+        shared = [_describe(p, i) for p, i in found if _shared_queue(p, i)]
+        if shared:
+            plan.add_error(
+                owner,
+                "примусовий перезапис неможливий: черга обмежує й інші адреси — "
+                + "; ".join(shared)
+                + ". Приберіть з неї IP хоста вручну.",
+            )
+            skip.add(owner)
+            continue
+        if h.force_overwrite:
+            plan.forced.add(owner)
+            for p, item in found:
+                ref = (p, str(item.get(".id")))
+                if ref not in claimed:
+                    claimed.add(ref)
+                    taken.append(((p, owner, _takeover_role(r, p, item)), item))
         errors: list[str] = []
         for d in _host_objects(r, h, t, errors):
             desired[(d.path, d.owner, d.role)] = d
@@ -323,6 +388,13 @@ def make_plan(
                 continue
             labels.setdefault(tag.owner, tag.label)
             actual[(path, tag.owner, tag.role)].append(item)
+    # Чужі записи — після своїх: якщо свій уже є, чужий стає зайвою копією.
+    for key, item in taken:
+        actual[key].append(item)
+    foreign_ids = {(p, str(i.get(".id"))) for (p, _o, _r), i in taken}
+
+    def note(path: str, item: dict[str, Any]) -> str:
+        return NOTE_FORCED if (path, str(item.get(".id"))) in foreign_ids else ""
 
     plan.anchor_present = any(
         str(i.get("comment", "")) == r.anchor_comment for i in state.get(ros.MANGLE, [])
@@ -338,7 +410,8 @@ def make_plan(
         keep = 1 if key in desired else 0
         for item in items[keep:]:
             removes.append(Op("remove", path, owner, labels.get(owner, ""), ros_id=item.get(".id"),
-                              before=dict(item), actual=dict(item)))  # fmt: skip
+                              before=dict(item), actual=dict(item), note=note(path, item),
+                              duplicate=bool(keep)))  # fmt: skip
     for key, d in desired.items():
         items = actual.get(key, [])
         if items:
@@ -347,7 +420,8 @@ def make_plan(
             if changed:
                 before = {k: item.get(k) for k in changed}
                 sets.append(Op("set", d.path, d.owner, d.label, ros_id=item.get(".id"),
-                               values=changed, before=before, actual=dict(item)))  # fmt: skip
+                               values=changed, before=before, actual=dict(item),
+                               note=note(d.path, item)))  # fmt: skip
             continue
         if d.path == ros.MANGLE and not plan.anchor_present:
             plan.add_error(
@@ -407,7 +481,8 @@ def conntrack_targets(
             if no_internet_list and op.values.get("list") == no_internet_list:
                 result.append((op.owner, op.owner_label, op.values.get("address", "")))
             continue
-        if op.action not in ("set", "remove"):
+        if op.action not in ("set", "remove") or op.duplicate:
+            # Зайва копія: доступ лишається за основним записом.
             continue
         item = op.actual or op.before
         if item.get("list") != allow_list or ros.normalize("disabled", item.get("disabled")):
