@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.responses import Response
@@ -97,6 +97,12 @@ def create_app(
     configure_templates(cfg.timezone)
 
     app.mount("/static", StaticFiles(directory=_WEB_DIR / "static"), name="static")
+
+    @app.api_route("/favicon.ico", methods=["GET", "HEAD"], include_in_schema=False)
+    def _favicon() -> FileResponse:
+        # Браузер просить його сам (напр. на сторінках без <link rel="icon">).
+        return FileResponse(_WEB_DIR / "static" / "img" / "favicon.ico")
+
     for module in (
         status,
         auth,
@@ -120,7 +126,7 @@ def create_app(
         if request.method not in _SAFE_METHODS and not _same_origin(request):
             return PlainTextResponse("Запит з іншого сайту відхилено", status_code=403)
         response = await call_next(request)
-        if not request.url.path.startswith("/static/"):
+        if not request.url.path.startswith(("/static/", "/favicon.ico")):
             # Сторінки з даними не кешуються (спільні ПК, кнопка «Назад» після виходу).
             response.headers["Cache-Control"] = "no-store"
         return response

@@ -59,6 +59,17 @@ def test_static_css_served(client: TestClient) -> None:
     assert client.get("/static/css/app.css").status_code == 200
 
 
+def test_favicon(client: TestClient) -> None:
+    html = client.get("/login").text
+    assert 'rel="icon" href="/static/img/favicon.ico?v=' in html
+    assert 'rel="apple-touch-icon" href="/static/img/apple-touch-icon.png?v=' in html
+    for path in ("/favicon.ico", "/static/img/icon-192.png", "/static/img/apple-touch-icon.png"):
+        r = client.get(path)  # без входу: іконка потрібна і на сторінці логіну
+        assert r.status_code == 200, path
+        assert r.headers["content-type"].startswith("image/"), path
+        assert "no-store" not in r.headers.get("cache-control", ""), path
+
+
 def test_api_docs_disabled(client: TestClient) -> None:
     for path in ("/docs", "/redoc", "/openapi.json"):
         assert client.get(path).status_code == 404
