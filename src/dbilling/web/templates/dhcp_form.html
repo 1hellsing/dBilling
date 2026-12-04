@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "_macros.html" import errors_block, csrf, text, checkbox %}
-{% block title %}DHCP «{{ dhcp.ros_name }}» — dBilling{% endblock %}
+{% block title %}DHCP «{{ dhcp.ros_name }}» {{ dhcp.subnet }} — dBilling{% endblock %}
 {% block content %}
 <p><a href="/routers/{{ router.id }}#dhcp">← {{ router.name }}</a></p>
-<h1>DHCP-сервер «{{ dhcp.ros_name }}»</h1>
+<h1>DHCP-сервер «{{ dhcp.ros_name }}» <span class="muted mono">{{ dhcp.subnet }}</span></h1>
 <p class="muted-block">Інтерфейс: <span class="mono">{{ dhcp.interface }}</span>. Ці налаштування використовуються лише в dBilling — на роутері DHCP-сервер не змінюється.</p>
 {{ errors_block(errors) }}
 <form method="post" class="form settings-form">

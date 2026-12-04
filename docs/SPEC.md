@@ -48,7 +48,7 @@ dBilling — внутрішній веб-сервіс, що замінює Ubill
 
 ### Роутери та мережі
 - `router` — id, name, rest_url (`https://host:port`), username, password (шифрується ключем з `.env`), ca_bundle (перевірка TLS роутера), queue_mode (`simple` | `pcq`), allow_list_name (за замовч. `ALLOW`), internal_list_name (за замовч. `internal_networks`, **лише читається, сервіс його не змінює**), no_internet_list_name (за замовч. `NO-INTERNET-ACCESS`; три списки мають різнитися), mangle_anchor_comment, enabled, last_sync_at, last_sync_status, last_sync_error.
-- `dhcp_server` — id, router_id, ros_name (ім'я на роутері, напр. `defconf`), interface (зчитується з роутера), subnet (CIDR), gateway, alloc_start, alloc_end, excluded (список IP/діапазонів), enabled.
+- `dhcp_server` — мережа, яку обслуговує DHCP-сервер роутера: id, router_id, ros_name (ім'я на роутері, напр. `defconf`), interface (зчитується з роутера), subnet (CIDR), gateway, alloc_start, alloc_end, excluded (список IP/діапазонів), enabled. Сервер з кількома мережами (кілька IP на інтерфейсі, кілька `/ip dhcp-server network`) — кілька записів з тим самим ros_name; унікальні (router_id, ros_name, subnet), підмережі одного роутера не перетинаються.
 - `isp` — id, router_id, name (напр. «ISP2»), routing_table (вибирається зі списку `/routing/table` роутера).
 
 ### Профілі швидкості

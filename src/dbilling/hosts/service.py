@@ -98,7 +98,9 @@ def host_snapshot(h: Host) -> dict[str, Any]:
         "hostname": h.hostname,
         "mac": h.mac,
         "ip": h.ip,
-        "dhcp_server": f"{h.dhcp_server.router.name} / {h.dhcp_server.ros_name}",
+        "dhcp_server": (
+            f"{h.dhcp_server.router.name} / {h.dhcp_server.ros_name} {h.dhcp_server.subnet}"
+        ),
         "location": location_label(h.room),
         "owner_name": h.owner_name,
         "tariff": h.tariff.name,

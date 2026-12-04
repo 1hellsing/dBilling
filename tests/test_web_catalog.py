@@ -128,17 +128,18 @@ def test_admin_router_flow(client: TestClient, db: Session, ros: FakeRouterOS) -
     page = client.get(f"{url}/dhcp/import").text
     assert "defconf" in page
     assert "немає підмережі" in page
-    assert 'name="range_defconf" value="1.2.3.1-1.2.3.254"' in page  # типово — уся підмережа
+    key = "defconf|1.2.3.0/24"  # сервер|мережа: мереж у сервера може бути кілька
+    assert f'name="range_{key}" value="1.2.3.1-1.2.3.254"' in page  # типово — уся підмережа
     bad = client.post(
         f"{url}/dhcp/import",
-        data={"csrf_token": token, "names": ["defconf"], "range_defconf": "1.2.3.10-1.2.4.5"},
+        data={"csrf_token": token, "names": [key], f"range_{key}": "1.2.3.10-1.2.4.5"},
     )
     assert bad.status_code == 400
     assert "в межах підмережі" in bad.text
     assert 'value="1.2.3.10-1.2.4.5"' in bad.text  # введене не губиться
     imported = client.post(
         f"{url}/dhcp/import",
-        data={"csrf_token": token, "names": ["defconf"], "range_defconf": " 1.2.3.10 - 1.2.3.200 "},
+        data={"csrf_token": token, "names": [key], f"range_{key}": " 1.2.3.10 - 1.2.3.200 "},
     )
     assert imported.status_code == 303
     dhcp = db.scalar(select(DhcpServer))

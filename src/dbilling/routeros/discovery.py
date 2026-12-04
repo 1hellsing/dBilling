@@ -24,6 +24,11 @@ class DiscoveredDhcpServer:
     subnet: str = ""
     gateway: str = ""
 
+    @property
+    def key(self) -> str:
+        """Один сервер RouterOS може обслуговувати кілька мереж — у dBilling це окремі записи."""
+        return f"{self.name}|{self.subnet}"
+
 
 def system_info(client: RouterOsClient) -> SystemInfo:
     res = client.get("/system/resource")
@@ -69,14 +74,37 @@ def _interface_addresses(
     return result
 
 
-def dhcp_servers(client: RouterOsClient) -> list[DiscoveredDhcpServer]:
-    """DHCP-сервери з їхнім пулом, підмережею і шлюзом.
+def _server_networks(
+    ranges: list[str],
+    iface_addrs: list[ipaddress.IPv4Interface],
+    networks: list[tuple[ipaddress.IPv4Network, str]],
+) -> list[tuple[str, str]]:
+    """Мережі, які обслуговує сервер: (підмережа, шлюз).
 
-    Підмережа шукається в /ip dhcp-server network: спершу за адресою з пулу сервера,
-    потім за IP-адресою роутера на інтерфейсі сервера. Так вона знаходиться і тоді,
-    коли пул не задано (address-pool=static-only — адреси видаються лише за
-    статичними lease, тобто dBilling). Якщо network не знайдено — береться мережа
-    адреси інтерфейсу, а шлюз — сама адреса роутера.
+    Мережа з /ip dhcp-server network належить серверу, якщо в ній є адреса з його пулу
+    або IP-адреса роутера на його інтерфейсі (на bridge їх може бути кілька). Адреса
+    інтерфейсу без network-запису дає мережу самої адреси, а шлюз — адресу роутера.
+    """
+    pool_ips = _range_ips(ranges)
+    found: dict[ipaddress.IPv4Network, str] = {}
+    for net, gw in networks:
+        own = next((a.ip for a in iface_addrs if a.ip in net), None)
+        if own is None and not any(ip in net for ip in pool_ips):
+            continue
+        found.setdefault(net, gw or (str(own) if own else ""))
+    for a in iface_addrs:
+        if not any(a.ip in net for net in found):
+            found.setdefault(a.network, str(a.ip))
+    return [(str(net), gw) for net, gw in sorted(found.items())]
+
+
+def dhcp_servers(client: RouterOsClient) -> list[DiscoveredDhcpServer]:
+    """DHCP-сервери з їхнім пулом, підмережею і шлюзом — по рядку на кожну мережу.
+
+    Мережі шукаються в /ip dhcp-server network за адресами пулу сервера і IP-адресами
+    роутера на інтерфейсі сервера. Так вони знаходяться і тоді, коли пул не задано
+    (address-pool=static-only — адреси видаються лише за статичними lease, тобто
+    dBilling). Сервер без жодної мережі повертається з порожньою підмережею.
     """
     servers = client.get_list("/ip/dhcp-server")
     pools = {
@@ -96,27 +124,19 @@ def dhcp_servers(client: RouterOsClient) -> list[DiscoveredDhcpServer]:
     for s in servers:
         ranges = pools.get(str(s.get("address-pool", "")), [])
         iface_addrs = addresses.get(str(s.get("interface", "")), [])
-        subnet, gateway = "", ""
-        for ip in [*_range_ips(ranges), *(a.ip for a in iface_addrs)]:
-            match = next(((net, gw) for net, gw in networks if ip in net), None)
-            if match is not None:
-                net, gw = match
-                own = next((a.ip for a in iface_addrs if a.ip in net), None)
-                subnet, gateway = str(net), gw or (str(own) if own else "")
-                break
-        if not subnet and iface_addrs:
-            subnet, gateway = str(iface_addrs[0].network), str(iface_addrs[0].ip)
-        result.append(
-            DiscoveredDhcpServer(
-                name=str(s.get("name", "")),
-                interface=str(s.get("interface", "")),
-                disabled=_yes(s.get("disabled", False)),
-                pool=str(s.get("address-pool", "")),
-                pool_ranges=ranges,
-                subnet=subnet,
-                gateway=gateway,
+        for subnet, gateway in _server_networks(ranges, iface_addrs, networks) or [("", "")]:
+            result.append(
+                DiscoveredDhcpServer(
+                    name=str(s.get("name", "")),
+                    interface=str(s.get("interface", "")),
+                    disabled=_yes(s.get("disabled", False)),
+                    pool=str(s.get("address-pool", "")),
+                    pool_ranges=ranges,
+                    subnet=subnet,
+                    gateway=gateway,
+                )
             )
-        )
+    # Стабільний порядок: за ім'ям, далі за мережею (сортування стійке).
     return sorted(result, key=lambda d: d.name)
 
 

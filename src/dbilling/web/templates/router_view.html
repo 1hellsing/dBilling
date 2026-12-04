@@ -73,7 +73,7 @@
       <td class="actions">
         <a class="btn" href="/routers/{{ router.id }}/dhcp/{{ d.id }}">Змінити</a>
         {{ delete_button("/routers/%d/dhcp/%d/delete" % (router.id, d.id), user,
-                         "Прибрати DHCP-сервер «%s» з dBilling? На роутері він не зміниться." % d.ros_name, "Прибрати") }}
+                         "Прибрати мережу %s DHCP-сервера «%s» з dBilling? На роутері нічого не зміниться." % (d.subnet, d.ros_name), "Прибрати") }}
       </td>
     </tr>
   {% else %}

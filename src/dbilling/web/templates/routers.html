@@ -16,7 +16,7 @@
         {% if not r.enabled %}<br><span class="badge warn">вимкнено</span>{% endif %}</td>
       <td class="mono">{{ r.rest_url }}</td>
       <td>{{ r.queue_mode | upper }}</td>
-      <td>{{ r.dhcp_servers | map(attribute="ros_name") | join(", ") or "—" }}</td>
+      <td>{{ r.dhcp_servers | map(attribute="ros_name") | unique | join(", ") or "—" }}</td>
       <td>{{ r.isps | map(attribute="name") | join(", ") or "—" }}</td>
       <td>
         {% if not r.enabled %}<span class="badge">вимкнено</span>

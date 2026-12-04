@@ -8,6 +8,8 @@
   Виберіть сервери, якими керуватиме dBilling, і задайте для кожного діапазон автопризначення —
   з нього dBilling видаватиме IP новим хостам. Підмережу і шлюз визначено з
   <span class="mono">/ip dhcp-server network</span> або з IP-адреси роутера на інтерфейсі сервера.
+  Якщо сервер обслуговує кілька мереж (кілька IP на bridge), кожна мережа — окремий рядок:
+  імпортуйте потрібні, у формі хоста вони вибираються окремо.
 </p>
 <p class="muted-block">
   Щоб адреси отримували лише хости dBilling, переведіть DHCP-сервер на роутері в
@@ -24,12 +26,12 @@
     </thead>
     <tbody>
     {% for d in discovered %}
-      {% set known = existing.get(d.name) %}
+      {% set known = existing.get(d.key) %}
       <tr class="{{ 'inactive' if known else '' }}">
         <td>
           {% if known %}<span class="badge ok">вже додано</span>
           {% elif not d.subnet %}<span class="badge warn" title="Немає /ip dhcp-server network і IP-адреси на інтерфейсі">немає підмережі</span>
-          {% else %}<input type="checkbox" name="names" value="{{ d.name }}" aria-label="{{ d.name }}" {% if d.name in checked %}checked{% endif %}>{% endif %}
+          {% else %}<input type="checkbox" name="names" value="{{ d.key }}" aria-label="{{ d.name }} {{ d.subnet }}" {% if d.key in checked %}checked{% endif %}>{% endif %}
         </td>
         <td class="mono"><strong>{{ d.name }}</strong>{% if d.disabled %} <span class="badge warn">вимкнений</span>{% endif %}</td>
         <td class="mono">{{ d.interface }}</td>
@@ -44,8 +46,8 @@
             <span class="range-text">{{ known.alloc_start }} – {{ known.alloc_end }}</span>
             <a class="btn-link" href="/routers/{{ router.id }}/dhcp/{{ known.id }}">змінити</a>
           {% elif d.subnet %}
-            <input type="text" name="range_{{ d.name }}" value="{{ ranges.get(d.name, '') }}"
-                   class="range-input" spellcheck="false" aria-label="Діапазон для {{ d.name }}"
+            <input type="text" name="range_{{ d.key }}" value="{{ ranges.get(d.key, '') }}"
+                   class="range-input" spellcheck="false" aria-label="Діапазон для {{ d.name }} {{ d.subnet }}"
                    placeholder="192.168.1.10-192.168.1.200">
           {% else %}—{% endif %}
         </td>

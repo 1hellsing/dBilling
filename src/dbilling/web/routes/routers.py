@@ -220,8 +220,8 @@ def _import_page(
     errors: list[str] | None = None,
     status: int = 200,
 ) -> Response:
-    existing = {d.ros_name: d for d in r.dhcp_servers}
-    ranges = {d.name: svc.default_range(d) for d in discovered}
+    existing = {f"{d.ros_name}|{d.subnet}": d for d in r.dhcp_servers}
+    ranges = {d.key: svc.default_range(d) for d in discovered}
     ranges.update(values or {})
     return render(
         request,

@@ -355,7 +355,19 @@ def dhcp_defaults(d: discovery.DiscoveredDhcpServer) -> dict[str, Any]:
 
 
 def _dhcp_label(r: Router, d: DhcpServer) -> str:
-    return f"{r.name} / {d.ros_name}"
+    return f"{r.name} / {d.ros_name} {d.subnet}"
+
+
+def _overlap_error(db: Session, router_id: int, subnet: str, exclude_id: int | None) -> str | None:
+    """Мережі одного роутера не можуть перетинатися: IP має однозначно належати одній."""
+    net = ipaddress.IPv4Network(subnet, strict=False)
+    others = db.scalars(select(DhcpServer).where(DhcpServer.router_id == router_id))
+    for other in others:
+        if other.id == exclude_id:
+            continue
+        if ipaddress.IPv4Network(other.subnet, strict=False).overlaps(net):
+            return f"підмережа {subnet} перетинається з «{other.ros_name}» {other.subnet}"
+    return None
 
 
 def parse_range(text: str) -> tuple[str, str]:
@@ -380,21 +392,32 @@ def import_dhcp(
     client_factory: ClientFactory,
     ranges: dict[str, str] | None = None,
 ) -> list[DhcpServer]:
-    """Додає вибрані DHCP-сервери. ranges — діапазон автопризначення для кожного
-    (за замовчуванням уся підмережа)."""
+    """Додає вибрані мережі DHCP-серверів.
+
+    names — ключі `<сервер>|<підмережа>` (DiscoveredDhcpServer.key) або просто ім'я
+    сервера — тоді всі його мережі. ranges — діапазон автопризначення за ключем
+    (за замовчуванням уся підмережа).
+    """
     r = get_router(db, router_id)
     discovered, _ = discover(db, box, router_id, client_factory)
-    by_name = {d.name: d for d in discovered}
     # Запит, а не r.dhcp_servers: колекція в сесії може бути застарілою.
-    existing = set(db.scalars(select(DhcpServer.ros_name).where(DhcpServer.router_id == r.id)))
-    created: list[DhcpServer] = []
+    existing = {
+        f"{name}|{subnet}"
+        for name, subnet in db.execute(
+            select(DhcpServer.ros_name, DhcpServer.subnet).where(DhcpServer.router_id == r.id)
+        )
+    }
+    selected: list[discovery.DiscoveredDhcpServer] = []
     errors: list[str] = []
-    for name in names:
-        d = by_name.get(name)
-        if d is None:
-            errors.append(f"DHCP-сервер «{name}» не знайдено на роутері")
-            continue
-        if name in existing:
+    for key in names:
+        matches = [d for d in discovered if key in (d.key, d.name)]
+        if not matches:
+            errors.append(f"DHCP-сервер «{key.partition('|')[0]}» не знайдено на роутері")
+        selected.extend(d for d in matches if d not in selected)
+    created: list[DhcpServer] = []
+    for d in selected:
+        name = f"{d.name} {d.subnet}".strip()
+        if d.key in existing:
             continue
         defaults = dhcp_defaults(d)
         if not defaults:
@@ -403,7 +426,7 @@ def import_dhcp(
                 " і IP-адреси роутера на інтерфейсі сервера)"
             )
             continue
-        text = (ranges or {}).get(name, "").strip()
+        text = (ranges or {}).get(d.key, "").strip()
         if text:
             try:
                 defaults["alloc_start"], defaults["alloc_end"] = parse_range(text)
@@ -414,6 +437,10 @@ def import_dhcp(
             form = _parse_dhcp(defaults)
         except ValidationFailed as exc:
             errors.extend(f"«{name}»: {e}" for e in exc.errors)
+            continue
+        overlap = _overlap_error(db, r.id, form.subnet, None)
+        if overlap:
+            errors.append(f"«{name}»: {overlap}")
             continue
         server = DhcpServer(router_id=r.id, ros_name=d.name, interface=d.interface,
                             **form.model_dump())  # fmt: skip
@@ -434,6 +461,9 @@ def update_dhcp(db: Session, actor: Actor, dhcp_id: int, data: dict[str, Any]) -
     if d is None:
         raise ValidationFailed(["DHCP-сервер не знайдено"])
     form = _parse_dhcp(data)
+    overlap = _overlap_error(db, d.router_id, form.subnet, d.id)
+    if overlap:
+        raise ValidationFailed([overlap[0].upper() + overlap[1:]])
     before = snapshot(d)
     for key, value in form.model_dump().items():
         setattr(d, key, value)

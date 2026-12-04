@@ -121,7 +121,11 @@ def find_unknown(db: Session, box: SecretBox, factory: ClientFactory) -> Found:
 
     found = Found()
     for r in routers:
-        servers = {d.ros_name: d.id for d in r.dhcp_servers if d.enabled}
+        # Сервер з кількома мережами: яку саме, з логу не видно — мережу вибирає адмін (0).
+        servers: dict[str, int] = {}
+        for d in r.dhcp_servers:
+            if d.enabled:
+                servers[d.ros_name] = 0 if d.ros_name in servers else d.id
         if not servers:
             continue
         try:

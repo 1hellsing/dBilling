@@ -175,8 +175,18 @@ class Router(Base):
 
 
 class DhcpServer(Base):
+    """Мережа, яку обслуговує DHCP-сервер RouterOS.
+
+    Один сервер (наприклад, на bridge з кількома IP) може обслуговувати кілька мереж —
+    тоді в dBilling кілька записів з тим самим ros_name і різними підмережами.
+    """
+
     __tablename__ = "dhcp_server"
-    __table_args__ = (UniqueConstraint("router_id", "ros_name"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "router_id", "ros_name", "subnet", name="uq_dhcp_server_router_ros_name_subnet"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
     router_id: Mapped[int] = mapped_column(ForeignKey("router.id", ondelete="CASCADE"), index=True)
