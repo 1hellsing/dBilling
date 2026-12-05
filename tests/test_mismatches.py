@@ -162,3 +162,18 @@ def test_page_and_delete_button(client: TestClient, ros: FakeRouterOS, world: Wo
     assert "з роутера прибрано записів — 4" in after
     assert "Не прибрано: simple queue «room» обмежує й інші адреси." in after
     assert "1.2.3.160" not in after.split("Знайдено")[1]
+
+
+def test_page_is_wide_and_sortable(client: TestClient, ros: FakeRouterOS, world: World) -> None:
+    never = {".id": "*N1", "address": "1.2.3.170", "mac-address": "00:1B:21:00:00:02",
+             "server": "defconf", "last-seen": "never", "status": "waiting"}  # fmt: skip
+    ros.items(LEASE).append(never)
+    login_as(client, "olena", "olena-pass")
+    page = client.get("/mismatches").text
+    assert '<main class="content wide">' in page
+    assert "data-sortable" in page
+    assert page.count("data-sort-col") == 11
+    assert 'data-sort="16909216"' in page  # 1.2.3.160 як число — IP сортуються правильно
+    assert 'data-sort="65">1m5s' in page  # last-seen у секундах
+    assert 'data-sort="">never' in page  # «ніколи» — у кінець
+    assert '<main class="content ">' in client.get("/hosts").text  # інші сторінки — як були

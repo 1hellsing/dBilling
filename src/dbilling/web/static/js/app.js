@@ -86,6 +86,41 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 });
 
+// Сортування таблиці без перезавантаження: <table data-sortable>, у заголовку —
+// <button data-sort-col>. Значення клітинки — data-sort або текст; порожні — завжди в кінці.
+var sortCollator = new Intl.Collator("uk", { numeric: true, sensitivity: "base" });
+var sortNumber = /^-?\d+(\.\d+)?$/;
+
+function sortValue(cell) {
+  var value = cell.getAttribute("data-sort");
+  return (value !== null ? value : cell.textContent).trim();
+}
+
+document.addEventListener("click", function (event) {
+  var button = event.target.closest ? event.target.closest("button[data-sort-col]") : null;
+  if (!button) return;
+  var th = button.closest("th");
+  var table = button.closest("table[data-sortable]");
+  if (!th || !table || !table.tBodies.length) return;
+  var headers = th.parentNode.children;
+  var index = Array.prototype.indexOf.call(headers, th);
+  var ascending = th.getAttribute("aria-sort") !== "ascending";
+  Array.prototype.forEach.call(headers, function (h) { h.removeAttribute("aria-sort"); });
+  th.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+  var body = table.tBodies[0];
+  var rows = Array.prototype.filter.call(body.rows, function (r) { return r.cells.length > index; });
+  rows.sort(function (a, b) {
+    var x = sortValue(a.cells[index]);
+    var y = sortValue(b.cells[index]);
+    if (x === "" || y === "") return (x === "") - (y === "");
+    var result = sortNumber.test(x) && sortNumber.test(y)
+      ? parseFloat(x) - parseFloat(y)
+      : sortCollator.compare(x, y);
+    return ascending ? result : -result;
+  });
+  rows.forEach(function (r) { body.appendChild(r); });
+});
+
 // «Хости без IP»: клік по MAC підставляє його (і DHCP-сервер) у форму без перезавантаження.
 document.addEventListener("click", function (event) {
   var button = event.target.closest ? event.target.closest("button[data-pick-mac]") : null;

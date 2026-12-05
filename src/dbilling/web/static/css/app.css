@@ -376,6 +376,13 @@ table.grid.schedule td { vertical-align: middle; }
 .mac-picker { margin-top: 12px; }
 .mac-picker .grid { margin-bottom: 0; }
 .table-wrap { overflow-x: auto; }
+/* Широкі таблиці (невідповідності): на великому екрані — майже на всю ширину. */
+.content.wide { max-width: 1880px; }
+.th-sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.th-sort:hover { color: var(--accent); }
+th[aria-sort] .th-sort { color: var(--accent); }
+th[aria-sort="ascending"] .th-sort::after { content: " ↑"; }
+th[aria-sort="descending"] .th-sort::after { content: " ↓"; }
 table.mismatches th, table.mismatches td { padding: 7px 9px; font-size: 13px; }
 table.mismatches .btn-sm { margin: 0 0 4px; }
 .mac-picker .btn-link { padding: 0; cursor: pointer; font-size: inherit; }

@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf %}
 {% block title %}Невідповідності — dBilling{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% macro sort_th(label) %}<th><button type="button" class="th-sort" data-sort-col>{{ label }}</button></th>{% endmacro %}
 {% block content %}
 <div class="page-head">
   <h1>Невідповідності</h1>
@@ -17,37 +19,38 @@
 {% for m in messages %}<div class="alert info">{{ m }}</div>{% endfor %}
 {% for e in errors %}<div class="alert error" role="alert">{{ e }}</div>{% endfor %}
 {% for e in report.errors %}<div class="alert warn">Не вдалося прочитати роутер {{ e }}</div>{% endfor %}
-<p class="muted">Знайдено: {{ report.items | length }}</p>
+<p class="muted">Знайдено: {{ report.items | length }}{% if report.items %} · натисніть заголовок колонки, щоб відсортувати{% endif %}</p>
 <div class="table-wrap">
-<table class="grid mismatches">
+<table class="grid mismatches" data-sortable>
   <thead>
     <tr>
-      <th>IP</th><th>MAC</th><th>Виробник</th><th>DHCP-сервер</th><th>Hostname</th><th>Last seen</th>
-      <th>Статус</th><th>Queue</th><th>ARP</th><th>Mangle</th><th>Address lists</th>
+      {{ sort_th("IP") }}{{ sort_th("MAC") }}{{ sort_th("Виробник") }}{{ sort_th("DHCP-сервер") }}
+      {{ sort_th("Hostname") }}{{ sort_th("Last seen") }}{{ sort_th("Статус") }}{{ sort_th("Queue") }}
+      {{ sort_th("ARP") }}{{ sort_th("Mangle") }}{{ sort_th("Address lists") }}
       {% if user.is_admin %}<th></th>{% endif %}
     </tr>
   </thead>
   <tbody>
   {% for m in report.items %}
     <tr class="{{ 'inactive' if m.disabled }}">
-      <td class="mono nowrap">{{ m.ip }}
+      <td class="mono nowrap" data-sort="{{ m.ip_sort }}">{{ m.ip }}
         {% if m.ip_owner %}<br><span class="badge warn" title="Цей IP у dBilling має хост «{{ m.ip_owner }}»">IP: {{ m.ip_owner }}</span>{% endif %}</td>
       <td class="mono nowrap">{{ m.mac or "—" }}
         {% if m.archived %}<br><span class="muted">в архіві: {{ m.archived | join(", ") }}</span>{% endif %}</td>
-      <td>{% if m.random_mac %}<span class="muted" title="Приватний (випадковий) MAC — виробника не визначити">випадковий MAC</span>
+      <td data-sort="{{ m.vendor }}">{% if m.random_mac %}<span class="muted" title="Приватний (випадковий) MAC — виробника не визначити">випадковий MAC</span>
           {% elif m.vendor %}{{ m.vendor }}{% else %}<span class="muted">невідомий</span>{% endif %}</td>
       <td class="mono">{% if many_routers %}{{ m.router_name }} / {% endif %}{{ m.server }}</td>
-      <td class="mono">{{ m.hostname or "—" }}
+      <td class="mono" data-sort="{{ m.hostname }}">{{ m.hostname or "—" }}
         {% if m.comment %}<br><span class="muted" title="comment lease">«{{ m.comment }}»</span>{% endif %}</td>
-      <td class="mono nowrap">{{ m.last_seen or "—" }}</td>
-      <td class="nowrap">
+      <td class="mono nowrap" data-sort="{{ m.last_seen_sort }}">{{ m.last_seen or "—" }}</td>
+      <td class="nowrap" data-sort="{{ m.status }}">
         {% if m.status == "bound" %}<span class="badge ok">bound</span>{% elif m.status %}<span class="badge">{{ m.status }}</span>{% endif %}
         <br><span class="muted">{{ "динамічний" if m.dynamic else "статичний" }}{% if m.disabled %}, вимкнено{% endif %}</span>
       </td>
-      <td>{% for q in m.queues %}<span class="mono">{{ q }}</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">немає</span>{% endfor %}</td>
-      <td>{% for a in m.arp %}{{ a }}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">немає</span>{% endfor %}</td>
-      <td>{% for x in m.mangle %}<span class="mono">{{ x }}</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">немає</span>{% endfor %}</td>
-      <td>{% for l in m.lists %}<span class="mono">{{ l }}</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">немає</span>{% endfor %}</td>
+      <td data-sort="{{ m.queues | join(' ') }}">{% for q in m.queues %}<span class="mono">{{ q }}</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">немає</span>{% endfor %}</td>
+      <td data-sort="{{ m.arp | join(' ') }}">{% for a in m.arp %}{{ a }}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">немає</span>{% endfor %}</td>
+      <td data-sort="{{ m.mangle | join(' ') }}">{% for x in m.mangle %}<span class="mono">{{ x }}</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">немає</span>{% endfor %}</td>
+      <td data-sort="{{ m.lists | join(' ') }}">{% for l in m.lists %}<span class="mono">{{ l }}</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">немає</span>{% endfor %}</td>
       {% if user.is_admin %}
       <td class="nowrap">
         {% if m.dhcp_server_id and not m.ip_owner %}

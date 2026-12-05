@@ -174,6 +174,12 @@ def _pair(value: str, parse: Any) -> tuple[Any, ...]:
     return () if all(i == 0 for i in items) else items
 
 
+def duration_seconds(text: str) -> float | None:
+    """Тривалість RouterOS ("18h2m6s", "00:01:05") у секундах; None — не тривалість ("never")."""
+    value = _duration(text) if text.strip() else None
+    return value if isinstance(value, float) else None
+
+
 def normalize(field: str, value: Any) -> Any:
     text = "" if value is None else str(value).strip()
     if field in _BOOL_FIELDS:

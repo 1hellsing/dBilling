@@ -71,6 +71,16 @@ class Mismatch:
     def random_mac(self) -> bool:
         return self.vendor == RANDOM
 
+    @property
+    def ip_sort(self) -> int:
+        return _ip_key(self.ip)[0]
+
+    @property
+    def last_seen_sort(self) -> str:
+        """Секунди для сортування; "" — ніколи не бачили (у кінець списку)."""
+        sec = ros.duration_seconds(self.last_seen)
+        return "" if sec is None else str(int(sec))
+
 
 @dataclass
 class Report:

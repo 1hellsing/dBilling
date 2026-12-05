@@ -37,7 +37,7 @@
     </div>
     {% endif %}
   </header>
-  <main class="content">
+  <main class="content {% block main_class %}{% endblock %}">
     {% block content %}{% endblock %}
   </main>
   <footer class="footer">dBilling {{ app_version }}</footer>
