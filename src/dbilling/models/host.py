@@ -33,6 +33,8 @@ class Host(Base):
             "binding_mode IN ('mac', 'opt82', 'mac_opt82')", name="binding_mode_allowed"
         ),
         CheckConstraint("sync_status IN ('ok', 'pending', 'error')", name="sync_status_allowed"),
+        # Профіль швидкості необов'язковий лише для хоста без виходу в інтернет.
+        CheckConstraint("no_internet OR tariff_id IS NOT NULL", name="tariff_required"),
         # MAC і IP унікальні лише серед неархівних хостів: архівування звільняє адресу.
         Index(
             "uq_host_mac_active", "mac", unique=True, postgresql_where=_ACTIVE, sqlite_where=_ACTIVE
@@ -64,7 +66,7 @@ class Host(Base):
     ip_num: Mapped[int] = mapped_column(BigInteger)  # для сортування
     room_id: Mapped[int] = mapped_column(ForeignKey("room.id"), index=True)
     owner_name: Mapped[str] = mapped_column(String(255))
-    tariff_id: Mapped[int] = mapped_column(ForeignKey("tariff.id"), index=True)
+    tariff_id: Mapped[int | None] = mapped_column(ForeignKey("tariff.id"), index=True)
     isp_id: Mapped[int | None] = mapped_column(ForeignKey("isp.id"), index=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     custom: Mapped[dict[str, Any]] = mapped_column(JsonDoc, default=dict)
@@ -101,7 +103,7 @@ class Host(Base):
     router: Mapped[Router] = relationship()
     dhcp_server: Mapped[DhcpServer] = relationship()
     room: Mapped[Room] = relationship()
-    tariff: Mapped[Tariff] = relationship()
+    tariff: Mapped[Tariff | None] = relationship()
     isp: Mapped[Isp | None] = relationship()
 
     @property

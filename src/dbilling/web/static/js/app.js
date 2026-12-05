@@ -75,6 +75,17 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 });
 
+// Поле обов'язкове, лише поки не позначено чекбокс: <select data-required-unless="ім'я чекбокса">.
+document.addEventListener("DOMContentLoaded", function () {
+  Array.prototype.forEach.call(document.querySelectorAll("[data-required-unless]"), function (el) {
+    var box = el.form ? el.form.elements[el.getAttribute("data-required-unless")] : null;
+    if (!box) return;
+    var update = function () { el.required = !box.checked; };
+    box.addEventListener("change", update);
+    update();
+  });
+});
+
 // «Хости без IP»: клік по MAC підставляє його (і DHCP-сервер) у форму без перезавантаження.
 document.addEventListener("click", function (event) {
   var button = event.target.closest ? event.target.closest("button[data-pick-mac]") : null;

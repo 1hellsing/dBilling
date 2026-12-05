@@ -53,7 +53,7 @@ class HostForm(BaseModel):
     ip: str = ""
     room_id: int
     owner_name: str = Field(min_length=1, max_length=255)
-    tariff_id: int
+    tariff_id: int | None = None  # без профілю — лише хост без інтернету
     isp_id: int | None = None
     no_internet: bool = False
     notes: str = Field(default="", max_length=4000)
@@ -63,9 +63,9 @@ class HostForm(BaseModel):
     def _mac(cls, value: str) -> str:
         return normalize_mac(value)
 
-    @field_validator("isp_id", mode="before")
+    @field_validator("isp_id", "tariff_id", mode="before")
     @classmethod
-    def _isp(cls, value: Any) -> Any:
+    def _optional_id(cls, value: Any) -> Any:
         return None if value in ("", "0", 0, None) else value
 
     @field_validator("ip")
@@ -89,7 +89,7 @@ class SaveResult:
 class _Refs:
     dhcp: DhcpServer
     room: Room
-    tariff: Tariff
+    tariff: Tariff | None
     isp: Isp | None
 
 
@@ -104,7 +104,7 @@ def host_snapshot(h: Host) -> dict[str, Any]:
         ),
         "location": location_label(h.room),
         "owner_name": h.owner_name,
-        "tariff": h.tariff.name,
+        "tariff": h.tariff.name if h.tariff else "",
         "isp": h.isp.name if h.isp else "",
         "no_internet": h.no_internet,
         "notes": h.notes,
@@ -149,9 +149,13 @@ def _resolve(db: Session, form: HostForm, current: Host | None) -> _Refs:
     room = db.get(Room, form.room_id)
     if room is None:
         errors.append("кабінет не знайдено")
-    tariff = db.get(Tariff, form.tariff_id)
-    if tariff is None:
-        errors.append("профіль швидкості не знайдено")
+    tariff = None
+    if form.tariff_id is not None:
+        tariff = db.get(Tariff, form.tariff_id)
+        if tariff is None:
+            errors.append("профіль швидкості не знайдено")
+    elif not form.no_internet:
+        errors.append("оберіть профіль швидкості (необов'язковий лише для хоста без інтернету)")
     isp = None
     if form.isp_id is not None:
         isp = db.get(Isp, form.isp_id)
@@ -159,7 +163,7 @@ def _resolve(db: Session, form: HostForm, current: Host | None) -> _Refs:
             errors.append("ISP не знайдено")
         elif dhcp is not None and isp.router_id != dhcp.router_id:
             errors.append(f"ISP «{isp.name}» належить іншому роутеру, ніж DHCP-сервер")
-    if errors or dhcp is None or room is None or tariff is None:
+    if errors or dhcp is None or room is None:
         raise ValidationFailed(errors)
     return _Refs(dhcp=dhcp, room=room, tariff=tariff, isp=isp)
 
@@ -379,7 +383,7 @@ def set_tariff(
         raise ValidationFailed(["профіль швидкості не знайдено"])
     if h.tariff_id == tariff.id:
         return False
-    old = h.tariff.name
+    old = h.tariff.name if h.tariff else ""
     h.tariff = tariff
     h.search_text = search_text_for(h, searchable_fields(db))
     h.updated_at, h.updated_by = datetime.now(UTC), actor.username

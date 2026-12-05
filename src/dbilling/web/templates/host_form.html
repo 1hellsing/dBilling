@@ -41,12 +41,14 @@
       {% if macs.candidates %}
       <p class="muted-block">Пристрої, що просили IP у DHCP і не отримали його (за логом роутера). Натисніть MAC, щоб підставити його у форму.</p>
       <table class="grid">
-        <thead><tr><th>MAC</th><th>DHCP-сервер</th><th>Останній запит</th><th>Запитів</th><th></th></tr></thead>
+        <thead><tr><th>MAC</th><th>Виробник</th><th>DHCP-сервер</th><th>Останній запит</th><th>Запитів</th><th></th></tr></thead>
         <tbody>
         {% for c in macs.candidates %}
           <tr>
             <td><button type="submit" name="pick_mac" value="{{ c.mac }}|{{ c.dhcp_server_id }}" class="btn-link mono"
                         formnovalidate data-pick-mac="{{ c.mac }}" data-pick-dhcp="{{ c.dhcp_server_id }}">{{ c.mac }}</button></td>
+            <td>{% if c.random_mac %}<span class="muted" title="Пристрій використовує приватний (випадковий) MAC — виробника за ним не визначити">випадковий MAC</span>
+                {% elif c.vendor %}{{ c.vendor }}{% else %}<span class="muted">невідомий</span>{% endif %}</td>
             <td class="mono">{% if routers | length > 1 %}{{ c.router_name }} / {% endif %}{{ c.server }}</td>
             <td class="mono nowrap">{{ c.last_seen }}</td>
             <td>{{ c.count }}</td>
@@ -106,7 +108,7 @@
       </div>
       <div class="field wide">
         <label for="tariff_id">Профіль швидкості</label>
-        <select id="tariff_id" name="tariff_id" required>
+        <select id="tariff_id" name="tariff_id" required data-required-unless="no_internet">
           <option value="">— оберіть —</option>
           {% for t in tariffs %}
           <option value="{{ t.id }}" {% if v.tariff_id | string == t.id | string %}selected{% endif %}>{{ t.name }} ({{ t.rate_down | ros_rate }}/{{ t.rate_up | ros_rate }})</option>
@@ -118,7 +120,8 @@
       <div class="field grow">
         {{ checkbox("no_internet", "Без виходу в інтернет", v.no_internet) }}
         <span class="hint">для принтерів, камер тощо: на роутері IP не додається в список доступу (ALLOW), а лише
-          в address-list <span class="mono">NO-INTERNET-ACCESS</span>; черга швидкості й маршрут через ISP не створюються</span>
+          в address-list <span class="mono">NO-INTERNET-ACCESS</span>; черга швидкості й маршрут через ISP не створюються,
+          тож профіль швидкості можна не вибирати</span>
       </div>
     </div>
     <div class="form-row">

@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, selectinload
 from dbilling.catalog.routers import ClientFactory, connection
 from dbilling.crypto import SecretBox
 from dbilling.hosts.values import normalize_mac
+from dbilling.hosts.vendor import RANDOM, mac_vendor
 from dbilling.models import Host, Router
 from dbilling.routeros.client import RouterError
 
@@ -96,6 +97,11 @@ class Candidate:
     last_seen: str
     count: int
     archived: tuple[str, ...] = ()  # hostname архівних хостів з цим MAC
+    vendor: str = ""  # виробник за MAC ("" — невідомий)
+
+    @property
+    def random_mac(self) -> bool:
+        return self.vendor == RANDOM
 
 
 @dataclass
@@ -150,6 +156,7 @@ def find_unknown(db: Session, box: SecretBox, factory: ClientFactory) -> Found:
                 last_seen=s.last_seen,
                 count=s.count,
                 archived=tuple(sorted(archived.get(s.mac, []))),
+                vendor=mac_vendor(s.mac),
             )
             for s in seen
             if s.server in servers and s.mac not in busy

@@ -51,7 +51,7 @@ class HostSpec:
     archived: bool
     server: str  # ім'я DHCP-сервера на роутері
     interface: str
-    tariff_id: int
+    tariff_id: int | None
     routing_table: str | None
     no_internet: bool = False  # лише локальна мережа: без черги й ISP, у списку заборони
     force_overwrite: bool = False  # перейняти / прибрати чужі записи з IP чи MAC хоста
@@ -331,7 +331,7 @@ def make_plan(
         labels[owner] = h.hostname
         if h.router_id != r.id or h.archived:
             continue
-        t = None if h.no_internet else tariffs.get(h.tariff_id)
+        t = None if h.no_internet or h.tariff_id is None else tariffs.get(h.tariff_id)
         if t is None and not h.no_internet:
             plan.add_error(owner, "профіль швидкості не знайдено")
             skip.add(owner)

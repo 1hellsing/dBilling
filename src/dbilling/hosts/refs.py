@@ -32,7 +32,7 @@ def search_text_for(h: Host, fields: Sequence[CustomField]) -> str:
             h.room.floor.building.name,
             h.room.floor.name,
             h.room.name,
-            h.tariff.name,
+            h.tariff.name if h.tariff else "",
             h.isp.name if h.isp else "",
             *custom,
         ]

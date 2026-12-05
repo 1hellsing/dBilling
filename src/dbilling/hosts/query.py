@@ -77,7 +77,7 @@ def _filtered(f: HostFilter) -> Select[Host]:
         .join(Host.room)
         .join(Room.floor)
         .join(Floor.building)
-        .join(Host.tariff)
+        .outerjoin(Host.tariff)
         .outerjoin(Host.isp)
     )
     if f.state == "archived":

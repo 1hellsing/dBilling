@@ -63,7 +63,7 @@
         <span class="mono">{{ host.router.no_internet_list_name }}</span> на роутері</span>
     {% else %}дозволено{% endif %}
   </td></tr>
-  <tr><th>Профіль швидкості</th><td>{{ host.tariff.name }}
+  <tr><th>Профіль швидкості</th><td>{{ host.tariff.name if host.tariff else "—" }}
     {% if host.no_internet %}<span class="muted">не застосовується — хост без інтернету</span>
     {% else %}<span class="muted">{{ host.tariff.rate_down | rate }} до / {{ host.tariff.rate_up | rate }} від користувача</span>{% endif %}</td></tr>
   <tr><th>ISP</th><td>{% if host.isp %}{{ host.isp.name }} <span class="muted mono">{{ host.isp.routing_table }}</span>{% else %}основна таблиця маршрутизації{% endif %}
