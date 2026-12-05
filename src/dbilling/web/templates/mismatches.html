@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Невідповідності — dBilling{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Невідповідності</h1>
+  <div class="card-actions"><a class="btn" href="/mismatches">Оновити</a></div>
+</div>
+<p class="muted-block">
+  Пристрої з DHCP lease на роутері, яких немає в dBilling: lease створено не dBilling (вручну, Ubilling
+  чи динамічний), а MAC не має хоста. Показано лише DHCP-сервери, імпортовані в dBilling; дані прочитано щойно.
+  «Внести в БД» відкриває форму нового хоста з цими даними й галочкою примусового перезапису —
+  після збереження dBilling перейме записи пристрою на роутері. «Видалити» прибирає з роутера lease і пов'язані
+  статичні записи (ARP, simple queue, mangle, address-list, зокрема запис у списку доступу) — список внутрішніх мереж, записи dBilling
+  і правило-якір не змінюються.
+</p>
+{% for m in messages %}<div class="alert info">{{ m }}</div>{% endfor %}
+{% for e in errors %}<div class="alert error" role="alert">{{ e }}</div>{% endfor %}
+{% for e in report.errors %}<div class="alert warn">Не вдалося прочитати роутер {{ e }}</div>{% endfor %}
+<p class="muted">Знайдено: {{ report.items | length }}</p>
+<div class="table-wrap">
+<table class="grid mismatches">
+  <thead>
+    <tr>
+      <th>IP</th><th>MAC</th><th>Виробник</th><th>DHCP-сервер</th><th>Hostname</th><th>Last seen</th>
+      <th>Статус</th><th>Queue</th><th>ARP</th><th>Mangle</th><th>Address lists</th>
+      {% if user.is_admin %}<th></th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for m in report.items %}
+    <tr class="{{ 'inactive' if m.disabled }}">
+      <td class="mono nowrap">{{ m.ip }}
+        {% if m.ip_owner %}<br><span class="badge warn" title="Цей IP у dBilling має хост «{{ m.ip_owner }}»">IP: {{ m.ip_owner }}</span>{% endif %}</td>
+      <td class="mono nowrap">{{ m.mac or "—" }}
+        {% if m.archived %}<br><span class="muted">в архіві: {{ m.archived | join(", ") }}</span>{% endif %}</td>
+      <td>{% if m.random_mac %}<span class="muted" title="Приватний (випадковий) MAC — виробника не визначити">випадковий MAC</span>
+          {% elif m.vendor %}{{ m.vendor }}{% else %}<span class="muted">невідомий</span>{% endif %}</td>
+      <td class="mono">{% if many_routers %}{{ m.router_name }} / {% endif %}{{ m.server }}</td>
+      <td class="mono">{{ m.hostname or "—" }}
+        {% if m.comment %}<br><span class="muted" title="comment lease">«{{ m.comment }}»</span>{% endif %}</td>
+      <td class="mono nowrap">{{ m.last_seen or "—" }}</td>
+      <td class="nowrap">
+        {% if m.status == "bound" %}<span class="badge ok">bound</span>{% elif m.status %}<span class="badge">{{ m.status }}</span>{% endif %}
+        <br><span class="muted">{{ "динамічний" if m.dynamic else "статичний" }}{% if m.disabled %}, вимкнено{% endif %}</span>
+      </td>
+      <td>{% for q in m.queues %}<span class="mono">{{ q }}</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">немає</span>{% endfor %}</td>
+      <td>{% for a in m.arp %}{{ a }}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">немає</span>{% endfor %}</td>
+      <td>{% for x in m.mangle %}<span class="mono">{{ x }}</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">немає</span>{% endfor %}</td>
+      <td>{% for l in m.lists %}<span class="mono">{{ l }}</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">немає</span>{% endfor %}</td>
+      {% if user.is_admin %}
+      <td class="nowrap">
+        {% if m.dhcp_server_id and not m.ip_owner %}
+          <a class="btn btn-sm btn-primary" href="{{ import_link(m) }}">Внести в БД</a>
+        {% elif m.ip_owner %}
+          <span class="muted" title="IP уже має хост dBilling «{{ m.ip_owner }}»">IP зайнятий</span>
+        {% else %}
+          <span class="muted" title="Мережу з цим IP сервера «{{ m.server }}» не імпортовано в dBilling">мережу не імпортовано</span>
+        {% endif %}
+        <form method="post" action="/mismatches/delete" class="inline"
+              data-confirm="Прибрати з роутера lease {{ m.ip }} / {{ m.mac }} і пов'язані статичні записи (ARP, queue, mangle, address-list)? Відкриті з'єднання пристрою буде скинуто, якщо його IP був у списку доступу.">
+          {{ csrf(user) }}
+          <input type="hidden" name="router_id" value="{{ m.router_id }}">
+          <input type="hidden" name="ip" value="{{ m.ip }}">
+          <input type="hidden" name="mac" value="{{ m.mac }}">
+          <input type="hidden" name="server" value="{{ m.server }}">
+          <button type="submit" class="btn btn-sm btn-danger">Видалити</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+  {% else %}
+    <tr><td colspan="{{ 12 if user.is_admin else 11 }}" class="empty">Невідповідностей немає: для кожного lease є хост у dBilling.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

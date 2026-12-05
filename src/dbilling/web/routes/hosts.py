@@ -255,9 +255,18 @@ async def _save(
     return _redirect_to_card(result.host.id, result.notices)
 
 
+# Поля, які можна передати в /hosts/new?... (зі сторінки «Невідповідності»).
+_PREFILL = ("hostname", "mac", "ip", "dhcp_server_id")
+_PREFILL_FLAGS = ("no_internet", "force_overwrite")
+
+
 @router.get("/new")
 def host_new(request: Request, db: DbDep, user: AdminDep) -> Response:
-    return _form(request, db, _form_values(None, db), None)
+    values = _form_values(None, db)
+    params = request.query_params
+    values.update({k: params[k][:255] for k in _PREFILL if params.get(k)})
+    values.update({k: True for k in _PREFILL_FLAGS if params.get(k) == "1"})
+    return _form(request, db, values, None)
 
 
 @router.post("/new")

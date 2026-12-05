@@ -375,6 +375,9 @@ table.grid.schedule td { vertical-align: middle; }
 /* Список «Хости без IP» у формі хоста */
 .mac-picker { margin-top: 12px; }
 .mac-picker .grid { margin-bottom: 0; }
+.table-wrap { overflow-x: auto; }
+table.mismatches th, table.mismatches td { padding: 7px 9px; font-size: 13px; }
+table.mismatches .btn-sm { margin: 0 0 4px; }
 .mac-picker .btn-link { padding: 0; cursor: pointer; font-size: inherit; }
 .input-with-button { display: flex; gap: 8px; }
 .input-with-button input { flex: 1; min-width: 0; }
